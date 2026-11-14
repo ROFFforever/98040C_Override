@@ -61,19 +61,20 @@ void easy_pickings_3_right(drivetrain* chassis, WallLocalization* wallLoc, Claw*
     while(lift_up->scheduled()) pros::delay(10); // let the lift finish going up before lowering it
     // lower the lift and open the claw to drop the pin
     Command* score_down = new Sequence({lift->moveBy(350, Units::AUTO, 0.8), // 0.8s max so a stuck lift can't hold up scoring
-        claw->moveTo(0)});
+        claw->moveTo(-45, Units::AUTO, 0.3)});
     await(lift->moveTo(-250, Units::AUTO, 0.8)); // bring lift down into goal hole, 0.8s max
     claw->spin(12000); // open the claw
-    pros::delay(250);
+    pros::delay(100);
     claw->spin(0); // close the claw
     chassis->set(0); // stop pushing back
     // ===================== PIN 2: back out, grab the second cone, score =====================
+    claw->moveTo(-55, Units::AUTO, 0.4)->schedule(); // open the claw wide so there is a good chance we grab the cone
     Command* lift_down = lift->moveTo(LiftPos::DOWN); // lower lift do default position
     lift_down->schedule();
-    claw->moveTo(0, Units::AUTO, 0.4)->schedule(); // open the claw wide so there is a good chance we grab the cone
     await(chassis->moveForward(5.9, true, 60));
+    claw->moveTo(-20, Units::AUTO, 0.4)->schedule();
     await(chassis->moveToPoint(-14.3, -37.3, 1, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 20));
-    await(chassis->moveToPoint(-17.9, -32.1, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 18));
+    await(chassis->moveToPoint(-19.2, -31.4, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 18));
     // grab the cone again
     claw->moveTo(ClawPos::CLOSED)->schedule();
     claw->spinSuction(6000); // same 50% suction as L1, stays on until stopSuction()
@@ -90,13 +91,14 @@ void easy_pickings_3_right(drivetrain* chassis, WallLocalization* wallLoc, Claw*
     claw->stopSuction(); // suction off first, or the flex wheels keep pulling the cone in and drag the claw shut
     await(new Sequence({
         lift->moveBy(250, Units::AUTO, 0.8), // 0.8s max
-        claw->moveTo(0, Units::AUTO, 0.3)
+        claw->moveTo(-45, Units::AUTO, 0.3)
     }));
     // ===================== PIN 3: third cone, then score =====================
     // go for the third cone
     lift_down->schedule();
     claw->spinSuction(6000); // start intaking
     await(chassis->moveForward(13.8, true, 60, 0, Units::AUTO_TIME, 1, 20));
+    claw->moveTo(0, Units::AUTO, 0.3)->schedule();
     await(chassis->moveToPoint(-33.8, -37.5, 1, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 25));
     Command* to_third = chassis->moveToPoint(-48, -47, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 25);
     to_third->schedule();
@@ -108,7 +110,7 @@ void easy_pickings_3_right(drivetrain* chassis, WallLocalization* wallLoc, Claw*
     // turn back to the goal and score
         lift->moveTo(LiftPos::SECOND_CONE)->schedule();
     await(chassis->rotate_to_point(-23.9, -48.4, 0, false, Units::AUTO_TIME, 4, 80));
-    await(chassis->moveToPoint(-31.1, -47.5, 0, false, Speed::NORMAL, 1.2, Units::AUTO, Units::AUTO, 0, 25));
+    await(chassis->moveToPoint(-31.2, -47.3, 0, false, Speed::NORMAL, 1.2, Units::AUTO, Units::AUTO, 0, 25));
     await(score_down);
     lift_down->schedule();
     // ===================== FINISH =====================

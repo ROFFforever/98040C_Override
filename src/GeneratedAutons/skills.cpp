@@ -48,19 +48,20 @@ void skills(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lift* li
     while(lift_up->scheduled()) pros::delay(10); // let the lift finish going up before lowering it
     // lower the lift and open the claw to drop the pin
     Command* score_down = new Sequence({lift->moveBy(350, Units::AUTO, 0.8), // 0.8s max so a stuck lift can't hold up scoring
-        claw->moveTo(0, Units::AUTO, 0.3)}); // claw stops ~-14 (never within 5 deg of 0), so cap it instead of the 2s default
+        claw->moveTo(-45, Units::AUTO, 0.3)}); // claw stops ~-14 (never within 5 deg of 0), so cap it instead of the 2s default
     await(lift->moveTo(-250, Units::AUTO, 0.8)); // bring lift down into goal hole, 0.8s max
     claw->spin(12000); // open the claw
-    pros::delay(250);
+    pros::delay(100);
     claw->spin(0); // close the claw
     chassis->set(0); // stop pushing back
     // ===================== PIN 2: back out, grab the second cone, score =====================
+    claw->moveTo(-55, Units::AUTO, 0.4)->schedule(); // open the claw wide so there is a good chance we grab the cone
     Command* lift_down = lift->moveTo(LiftPos::DOWN); // lower lift do default position
     lift_down->schedule();
-    claw->moveTo(1, Units::AUTO, 0.4)->schedule(); // open the claw wide so there is a good chance we grab the cone
     await(chassis->moveForward(5.9, true, 60));
+    claw->moveTo(-20, Units::AUTO, 0.4)->schedule();
     await(chassis->moveToPoint(-37.3, -14.3, 1, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 20));
-    await(chassis->moveToPoint(-32.1, -17.9, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 18));
+    await(chassis->moveToPoint(-31.4, -19.2, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 18));
     // grab the cone again
     claw->moveTo(ClawPos::CLOSED)->schedule();
     claw->spinSuction(6000); // same 50% suction as L1, stays on until stopSuction()
@@ -77,13 +78,14 @@ void skills(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lift* li
     claw->stopSuction(); // suction off first, or the flex wheels keep pulling the cone in and drag the claw shut
     await(new Sequence({
         lift->moveBy(250, Units::AUTO, 0.8), // 0.8s max
-        claw->moveTo(6, Units::AUTO, 0.3) // same: 0.3s cap instead of the 2s default
+        claw->moveTo(-45, Units::AUTO, 0.3) // same: 0.3s cap instead of the 2s default
     }));
     // ===================== PIN 3: third cone, then score =====================
     // go for the third cone
     lift_down->schedule();
     claw->spinSuction(6000); // start intaking
     await(chassis->moveForward(13.8, true, 60, 0, Units::AUTO_TIME, 1, 20));
+    claw->moveTo(0, Units::AUTO, 0.3)->schedule();
     await(chassis->moveToPoint(-37.5, -33.8, 1, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 25));
     Command* to_third = chassis->moveToPoint(-47, -48, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 15);
     to_third->schedule();
@@ -95,14 +97,14 @@ void skills(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lift* li
     // turn back to the goal and score
     await(chassis->rotate_to_point(-48.4, -23.9, 0, false, Units::AUTO_TIME, Units::AUTO, 80));
     await(lift->moveTo(LiftPos::SECOND_CONE));
-    await(chassis->moveToPoint(-47.5, -31.1, 0, false, Speed::NORMAL, 1.2, Units::AUTO, Units::AUTO, 0, 25));
+    await(chassis->moveToPoint(-47.3, -31.2, 0, false, Speed::NORMAL, 1.2, Units::AUTO, Units::AUTO, 0, 25));
     await(score_down);
     lift_down->schedule();
     // ===================== TRANSITION: back off the goal, drive to the matchloader =====================
     await(chassis->moveForward(6, true, 20, 1, Units::AUTO_TIME, Units::AUTO, 20));
     await(chassis->moveForward(22.6, true, 60));
     await(chassis->moveToPoint(-57.3, -58.8));
-    claw->moveTo(6, Units::AUTO, 0.3) ->schedule();
+    claw->moveTo(-45, Units::AUTO, 0.3)->schedule();
     // ===================== PART 2: matchloader cycles (was skills_pt_2) =====================
     // no pose seed here, odom carries over from part 1
     const double cone_heights[] = {LiftPos::THIRD_CONE, LiftPos::FOURTH_CONE, LiftPos::FIFTH_CONE}; // one cycle per height
@@ -119,8 +121,8 @@ void skills(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lift* li
         claw->spinSuction(6000); // intake the pin waiting in matchloader
         pros::delay(200); // ensure we've gotten pin
         Command* lift_loader = lift->moveTo(-464); // lift to the point where it just doesn't touch the ground
-        claw->stopSuction();
         await(lift_loader);
+        claw->stopSuction();
         await(chassis->moveToPoint(-51.7, -58.4, 0, true, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 4));
         await(chassis->rotate_to_point(-48, -24.1));
         Command* height = lift->moveTo(cone_height);
@@ -135,7 +137,7 @@ void skills(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lift* li
             await(chassis->moveForward(1.5, true, 15, 0,Units::AUTO_TIME, 0.3)); //for the last one, move back a bit because we sway
         }
         Command* score_cycle = new Sequence({lift->moveBy(750),
-            claw->moveTo(6, Units::AUTO, 0.3)}); // open only partway so it doesn't catch on stuff
+            claw->moveTo(-45, Units::AUTO, 0.3)}); // open only partway so it doesn't catch on stuff
         claw->stopSuction();
         Command* lift_down_cycle = lift->moveTo(LiftPos::DOWN); // lower lift do default position
         await(score_cycle);
