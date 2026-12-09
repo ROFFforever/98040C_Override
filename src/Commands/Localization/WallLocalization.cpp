@@ -160,7 +160,7 @@ void WallLocalization::reset_pose(float bias_rate, bool override_checks){
     float y = pose.y;
     float globalTheta = radToDeg(pose.theta); // In degrees
 
-    //check if we're at the extremeties of a cardinal angle, if yes, stop execution
+    //check if we're angled too much, if yes, drop the reading
     float angleDeviation = cardinal_deviation(globalTheta);
     if(angleDeviation > kMaxCardinalDeviation){
         log_slant_reject(globalTheta, angleDeviation, now);
@@ -177,9 +177,6 @@ void WallLocalization::reset_pose(float bias_rate, bool override_checks){
     apply_axis(x, y, true, desired_sensor_side_x, "x", xUncertainty, globalTheta, bias_rate, override_checks, now);
     apply_axis(y, x, false, desired_sensor_side_y, "y", yUncertainty, globalTheta, bias_rate, override_checks, now);
 
-    //x and y are copies taken before apply_axis (sensor reads + SD logging take a while). Writing them back would overwrite
-    //anything that set the pose in between (e.g. set_initial_pose), so only write when a reading was accepted,
-    //and add the correction to the CURRENT pose instead of replacing it
     float dx = x - startX;
     float dy = y - startY;
     if(dx == 0 && dy == 0) return;
@@ -196,7 +193,8 @@ WallLocalization::WallEstimate WallLocalization::estimate_from_wall(WallSensor::
     double dist_from_wall = get_dist_from_wall(side, globalTheta, &est.raw);
     if(dist_from_wall == 9999 || dist_from_wall == PROS_ERR) return est;
 
-    //latency: the robot kept moving after the sensor measured, so the wall is now closer/further by v * latency along this axis
+    //there's a 0.03 second delay after getting a reading(wall sensor updates 30hz), so we account for that
+    //by multiplying that axis's velocity with the 0.03 second delay
     double headingRad = degToRad(globalTheta);
     double axisVel = chassis->get_lateral_velocity() * (isXAxis ? std::cos(headingRad) : std::sin(headingRad));
     dist_from_wall -= sgn(poseVal) * axisVel * kSensorLatencyS;

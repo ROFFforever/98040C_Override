@@ -29,15 +29,15 @@
 #include "Commands/WaitCommand.h"
 #include "Autons/SoloAWP.h"
 #include "Autons/OdomAccuracyTest.h"
-#include "GeneratedAutons/RedHard.h"
-#include "GeneratedAutons/auton_1.h"
-#include "GeneratedAutons/skills.h"
-#include "GeneratedAutons/skills_pt_2.h"
-#include "GeneratedAutons/skills_pt_3.h"
-#include "GeneratedAutons/skills_optimized_test.h"
-#include "GeneratedAutons/easy_pickings_3.h"
-#include "GeneratedAutons/easy_pickings_3_right.h"
-#include "GeneratedAutons/skills_test.h"
+#include "Autons/RedHard.h"
+#include "Autons/auton_1.h"
+#include "Autons/skills.h"
+#include "Autons/skills_pt_2.h"
+#include "Autons/skills_pt_3.h"
+#include "Autons/skills_optimized_test.h"
+#include "Autons/easy_pickings_3.h"
+#include "Autons/easy_pickings_3_right.h"
+#include "Autons/skills_test.h"
 #include <format>
 #include "Subsystems/piston.h"
 #include "Commands/Tuning/AngularCharacterize.h"
@@ -56,22 +56,22 @@
 bool wall_enabled=true;
 
 #ifdef ROBOT_MAIN
-pros::MotorGroup leftMotors({2, -1, -3});   // port numbers; negative = reversed
-pros::MotorGroup rightMotors({8, -9, 10});
+pros::MotorGroup leftMotors({2, -1, -3}, pros::v5::MotorGears::green);   // port numbers; negative = reversed
+pros::MotorGroup rightMotors({-8, 9, 10}, pros::v5::MotorGears::green);
 pros::Imu imu(12);
-pros::Rotation vertRotation(20); //reverse angle
-pros::Rotation horizRotation(11); //reverse angle
+pros::Rotation vertRotation(7); //reverse angle
+pros::Rotation horizRotation(6); //reverse angle
 odom_wheel vert(&vertRotation, -1.125, 2.02); //1 1/8 right of center, 4.5 back (back distance unused)
-odom_wheel horiz(&horizRotation, 0.75, 2.75); //0.75 back of center, 5/8 left (left distance unused)
+odom_wheel horiz(&horizRotation, 1.25, 2.75); //1.25 back of center (was 0.75, center moved 0.5 forward when the front omnis moved 1in forward), 5/8 left (left distance unused)
 
 //controllers
-PID residual_lateral_PID(1.0 * 1000,0,45*100,0,0); //PID tuning run 3 (run_35 P-only 0.95: 2.6in overshoot; run_37 kP 1.0 kD 20: 1.76in overshoot). Was kP 0.95, kD 26 (tuned with the old 1.55V kS)
+PID residual_lateral_PID(1.0 * 1000,0,32*100,0,0); //kD 25 -> 32: runs 286-289 overshot 0.25-0.5in. kD 45 -> 25: run_285 crawled the last inch (overdamped). PID tuning run 3 (run_35 P-only 0.95: 2.6in overshoot; run_37 kP 1.0 kD 20: 1.76in overshoot). Was kP 0.95, kD 26 (tuned with the old 1.55V kS)
 //PID residual_lateral_PID(0 * 1000,0,0*100,0,0);
 PID angular_pid(26 * 1000.0,0,1800 * 100,0,0, 7000); //angular tuning (run_50 P-only: 31deg overshoot, 5 swings). Was kP 26, kD 1457
-//avg of kav_trial_2 + kav_trial_3 (new drivetrain, refit from the vert pod). Old: kV 0.1384, kA 0.024, kS 1.551
-velocity_feed_forward ff_lateral( 0.152 * 1000,  // kV
+//avg of run_273 + run_278 (robot with lift/claw, refit from the vert pod). Old: kV 0.152, kA 0.010, kS 0.39 (kav_trial_2+3)
+velocity_feed_forward ff_lateral( 0.149 * 1000,  // kV
                           0.010 * 1000, // kA is 0 because it doens't pull much weight
-                          0.39 * 1000);  // kS
+                          0.81 * 1000);  // kS
 						
 
 
@@ -82,9 +82,10 @@ velocity_feed_forward ff_angular(0.931 *1000,  // kV
 
 #ifdef HAS_LIFT
 pros::Motor lift_1(21);
+pros::Motor lift_2(5); //mirrored on the other side, so reversed below. Flip to false if it fights lift_1
 //TODO TUNE: placeholder gains. Error is in degrees, output is mV. Add &lift_rotation as the 3rd Lift arg once the rotation sensor is installed
 PID lift_pid(1200, 0, 0, 0, 0);
-Lift lift({{&lift_1, false}}, &lift_pid);
+Lift lift({{&lift_1, false}, {&lift_2, true}}, &lift_pid);
 
 pros::Motor claw_oc(7);
 pros::Motor claw_suction(4);
@@ -134,13 +135,13 @@ Command* lift_drop_fast = lift.moveTo(LiftPos::DOWN, Units::AUTO, Units::AUTO_TI
 ClawTeleopCommand clawTeleop(&claw, &controller, {
 	{pros::E_CONTROLLER_DIGITAL_L1, claw.moveTo(ClawPos::CLOSED), true, []{ liftTeleop.trigger(lift_to_430); }, 300}, //true = stays braked once closed so the cone stays in place. Lift starts 300ms after the press
 	{pros::E_CONTROLLER_DIGITAL_L2, claw.moveTo(-36)}, //-36 = slightly short of fully open(0)
-	{pros::E_CONTROLLER_DIGITAL_R1, new Sequence({new WaitCommand(370), claw.moveTo(-36)}), false, []{ liftTeleop.trigger(lift_drop_fast, false); }}, //score: lift starts dropping all the way down on the press, claw opens 100ms later. Lift coasts at the bottom like A
+	{pros::E_CONTROLLER_DIGITAL_R1, new Sequence({new WaitCommand(370), claw.moveTo(-50)}), false, []{ liftTeleop.trigger(lift_drop_fast, false); }}, //score: lift starts dropping all the way down on the press, claw opens 100ms later. Lift coasts at the bottom like A
 }, 50); //suction spins at 50% while closed(L1), stops on open(L2)
 //used by lift button B once its move finishes: opens the claw 30 degrees past wherever it currently is(positive = opens)
 Command* claw_open_small = claw.moveBy(30);
 //lift macros: one button per position
 LiftTeleopCommand liftTeleop(&lift, &controller, {
-	{pros::E_CONTROLLER_DIGITAL_A, lift.moveTo(LiftPos::DOWN), false}, //false = coasts at the bottom instead of holding
+	{pros::E_CONTROLLER_DIGITAL_A, lift.moveTo(250,Units::AUTO,1.2), false}, //false = coasts at the bottom instead of holding
 	//X is the one-shot start routine in opcontrol(run_start_routine), it used to be lift.moveTo(-530)
 	{pros::E_CONTROLLER_DIGITAL_B, lift.moveTo(LiftPos::FIRST_CONE_LOW)},
 	{pros::E_CONTROLLER_DIGITAL_Y, lift.moveTo(LiftPos::FIRST_CONE)},
@@ -173,7 +174,7 @@ WallSensor front_wall_sensor(14, -6.256f, 0.39f,  WallSensor::Side::FRONT); //6.
 WallSensor right_wall_sensor(16, -2.512f, 4.182f,  WallSensor::Side::RIGHT); //4.916 right, 2.184 forward of center (CAD)
 
 
-drivetrain chassis(&leftMotors, &rightMotors, &imu, Units::WHEEL_325, 720, &vert, &horiz, &angular_pid, &ff_lateral, &ff_angular, &residual_lateral_PID); // 450 = wheel's actual output rpm after gearing //720 measured: motor distance matched the vert pod on a push test + kAV trial 1 (60:36 on 200rpm math gives 333 but reads ~2.1x short)
+drivetrain chassis(&leftMotors, &rightMotors, &imu, Units::WHEEL_325, 333, &vert, &horiz, &angular_pid, &ff_lateral, &ff_angular, &residual_lateral_PID); // 450 = wheel's actual output rpm after gearing //720 measured: motor distance matched the vert pod on a push test + kAV trial 1 (60:36 on 200rpm math gives 333 but reads ~2.1x short)
 WallLocalization wallLocalization({&back_wall_sensor, &left_wall_sensor, &front_wall_sensor, &right_wall_sensor}, &chassis);
 ArcadeDriveCommand arcadeDrive(&chassis, &controller); // drivetrain's default teleop command
 OdomScreen odomScreen(&chassis); // x/y/heading + raw odom wheels on the brain screen
@@ -296,7 +297,7 @@ void initialize() {
 	chassis.set_speeds_lateral(Speed::FAST, {80.0, 0.0, 85.0}); // cruise_vel, final_vel, accel
 
 	chassis.angular_kS = 700; //stall kick, run_57 stuck at 0.45deg with 400 kick + 200 P. Was 1910 (old drivetrain)
-	chassis.lateral_kS = 390; //ff_lateral kS, residual push used by LateralPIDTune + tank_motion_profile
+	chassis.lateral_kS = 810; //ff_lateral kS, residual push used by LateralPIDTune + tank_motion_profile
 #else
 	chassis.set_speeds_lateral(Speed::SLOW, {50.0, 0.0, 25.0});
 	//was 60/120: FF needed ~11.7V at the top of the ramp (speed_test_14). 55/150 fits under ~11.3V
@@ -355,7 +356,7 @@ void autonomous() {
 		"{{\"t\": {}, \"event\": \"auton_start\"}}\n", pros::millis()));
 
 	//AUTON SELECT: 0 = none (falls through to the test code below), 1 = RedHard, 2 = BlueHard, 3 = skills, 4 = skills_pt_3 (test), 5 = skills_optimized_test (speed experiment), 6 = easy_pickings_3 (match: skills part 1, no matchloader), 7 = easy_pickings_3_right (easy_pickings_3 mirrored across y = x, starts on the -Y wall), 8 = skills_test (easy_pickings_3 + matchloader cycles + skills_pt_3)
-	constexpr int AUTON_SELECT = 8;
+	constexpr int AUTON_SELECT = 6;
 	if(AUTON_SELECT == 3){
 #ifdef HAS_LIFT
 		skills(&chassis, &wallLocalization, &claw, &lift); //full skills (part 1 + matchloader cycles), seeds its own start pose
@@ -516,13 +517,13 @@ void opcontrol() {
 
 
 	//Tuning channel is only turned on here, logs go to the SD run file
-	// TELEMETRY.setEnabled(Telemetry::Channel::Tuning, true);
+	TELEMETRY.setEnabled(Telemetry::Channel::Tuning, true);
 	// AngularPIDTune angularTune(&chassis, 150.0, 2500, 9000); // 150° step, 2.5s window, 9V cap (run_64/66 hopped at 12V)
 	// angularTune.schedule();
 	//LateralPIDTune lateralTune(&chassis, 36, 10000);
 	//pure PID step (no FF), 36in, 4s window
-	// LateralPIDTune lateralTune(&chassis, 36, 4000);
-	// lateralTune.schedule();
+	LateralPIDTune lateralTune(&chassis, 60, 4000); //36in passed (run_290), 12in passed (run_302), now 60in
+	lateralTune.schedule();
 
 	// Step-response test for cascade_lift_pid (declared near the other
 	// controllers above, currently 0/0/0 - tune it here). targetDeg is a raw

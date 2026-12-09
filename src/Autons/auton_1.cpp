@@ -1,5 +1,5 @@
 // field_tool plan: edit this file freely, the field tool reads it back. time_limit=15
-#include "GeneratedAutons/auton_1.h"
+#include "Autons/auton_1.h"
 #include "CommandScheduler/commandScheduler.h"
 #include "Commands/Swing.h"
 #include "util/mathUtils.h"

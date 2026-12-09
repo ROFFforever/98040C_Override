@@ -78,7 +78,7 @@ BINDS = [
     Bind("dup_plan", "Copy plan", "", "Planner"),
     Bind("delete_plan", "Delete plan", "", "Planner"),
     Bind("copy_code", "Copy generated .cpp", "Ctrl+Shift+C", "Planner"),
-    Bind("export", "Export to src/GeneratedAutons", "Ctrl+E", "Planner"),
+    Bind("export", "Export to src/Autons", "Ctrl+E", "Planner"),
 ]
 BY_ID = {b.id: b for b in BINDS}
 

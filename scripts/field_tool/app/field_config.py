@@ -10,12 +10,11 @@ RUNS_DIR = next((d for d in (_ROBOTICS / "V5-robot-detection" / "runs", _ROBOTIC
                 _ROBOTICS / "V5-robot-detection" / "runs")
 
 #auton planner: plans (.json) live with the tool, exported code goes into the PROS project.
-#Not src/Autons/ - that's a COLD_DIR in the Makefile, and the cold build only picks up its top-level
-#files, so a subfolder there would never get compiled. GeneratedAutons is a normal hot dir.
+#src/Autons is a normal hot dir (not in COLD_DIRS), so a normal build picks exports up.
 REPO_DIR = Path(__file__).resolve().parents[3]
 PLANS_DIR = Path(__file__).resolve().parent.parent / "autons"
-EXPORT_SRC_DIR = REPO_DIR / "src" / "GeneratedAutons"
-EXPORT_INC_DIR = REPO_DIR / "include" / "GeneratedAutons"
+EXPORT_SRC_DIR = REPO_DIR / "src" / "Autons"
+EXPORT_INC_DIR = REPO_DIR / "include" / "Autons"
 
 # Field coordinates match the robot code: inches, origin at field center, +X right, +Y up
 # (red alliance on the left). Tile seams are at multiples of 24, the inner wall face is at +-70

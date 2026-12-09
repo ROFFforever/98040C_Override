@@ -1,5 +1,5 @@
 // field_tool plan: edit this file freely, the field tool reads it back. time_limit=60
-#include "GeneratedAutons/skills.h"
+#include "Autons/skills.h"
 #include "CommandScheduler/commandScheduler.h"
 #include "Commands/tank_motion_profile.hpp"
 #include "Commands/Rotate.h"

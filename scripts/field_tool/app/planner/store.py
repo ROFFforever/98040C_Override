@@ -1,4 +1,4 @@
-"""Where plans live: the exported C++ (src/GeneratedAutons/<name>.cpp + include/GeneratedAutons/<name>.h).
+"""Where plans live: the exported C++ (src/Autons/<name>.cpp + include/Autons/<name>.h).
 The tool reads the .cpp back with parse.py, so editing it by hand (or on the robot laptop) edits the plan.
 Plans that only exist as scripts/field_tool/autons/<name>.json (the old format) are loaded from there once and
 become .cpp files on their first save. Files this tool didn't write (RedHard.cpp...) are never listed or touched."""
@@ -44,7 +44,7 @@ def list_plans():
 
 
 def taken_names():
-    """Plan names plus any other .cpp in GeneratedAutons (hand-written ones must not be overwritten)."""
+    """Plan names plus any other .cpp in Autons (hand-written ones must not be overwritten)."""
     others = {p.stem for p in cfg.EXPORT_SRC_DIR.glob("*.cpp")} if cfg.EXPORT_SRC_DIR.exists() else set()
     return set(list_plans()) | others
 

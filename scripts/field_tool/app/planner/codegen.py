@@ -163,7 +163,7 @@ def generate(plan):
                        + [f'#include "{h}"' for h in extra]
                        + ["", f"{_signature(plan, fn)};", ""])
 
-    body = [f'#include "GeneratedAutons/{fn}.h"'] + [f'#include "{h}"' for h in _used_includes(plan)]
+    body = [f'#include "Autons/{fn}.h"'] + [f'#include "{h}"' for h in _used_includes(plan)]
     if plan.helpers.strip():  #hand-written helper functions, kept between the includes and the auton
         body += ["", plan.helpers.strip("\n")]
     body += ["", _signature(plan, fn) + "{"]

@@ -1,5 +1,5 @@
 // field_tool plan: edit this file freely, the field tool reads it back. time_limit=60
-#include "GeneratedAutons/skills_test.h"
+#include "Autons/skills_test.h"
 #include "CommandScheduler/commandScheduler.h"
 #include "Commands/tank_motion_profile.hpp"
 #include "Commands/Rotate.h"
@@ -145,12 +145,9 @@ void skills_test(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lif
         await(chassis->moveToPoint(-57.2, -57.9));
         loop_num++;
     }
-    // (removed the moveToPoint(-5, -5.2) from skills: part 3 below replaces it)
     // ===================== PART 3 (from skills_pt_3) =====================
-    // last loader pin -> red bottom goal (-24,-48) -> bottom toggle (back hits it) -> Midfield (+8)
-    // no set_initial_pose: odom carries over, and the loader reset_pose below re-seeds x/y
     // ===== grab one more pin from the matchloader (same as the cycles above) =====
-    double to_loader_pt3 = chassis->gpos().x - (-58); // inches left until x = -58 (robot faces -X here)
+    double to_loader_pt3 = chassis->gpos().x - (-59); // go a bit more forward here for the smaller cone
     if(to_loader_pt3 > 0) await(chassis->moveForward(to_loader_pt3, false, 53, 0, Units::AUTO_TIME, 0.3));
     pros::delay(60); // let both sensors post a fresh sample
     wallLoc->reset_pose(1.0f, true); // re-seed x/y against the loader
@@ -158,13 +155,11 @@ void skills_test(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lif
     claw->spinSuction(6000); // intake the pin waiting in matchloader
     pros::delay(200); // ensure we've gotten pin
     Command* lift_loader_pt3 = lift->moveTo(-464);
-    claw->stopSuction();
     await(lift_loader_pt3);
-    // ===== score it in the bottom goal (-24.1,-48) from the north-west, empty goal so FIRST_CONE height like part 1 =====
-    // same height part 1 uses for the empty goal. Waits 500ms into the back-out first: lifting right away caught the claw on the matchloader
     Command* lift_up_pt3 = new Sequence({new WaitCommand(500), lift->moveTo(LiftPos::FIRST_CONE + 150)});
     lift_up_pt3->schedule(); // still goes up during the back-out, so it's up by the time we arrive
     await(chassis->moveToPoint(-37, -36, 0, true)); // straight out of the loader backwards
+    claw->stopSuction();
     await(chassis->rotate_to_point(-24.1, -48));
     await(chassis->moveToPoint(-29.6, -42.9, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 25)); // 7.5in short of the goal
     chassis->set(2000); // push into goal so we're always in the aligned position

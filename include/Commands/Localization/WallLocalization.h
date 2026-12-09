@@ -23,18 +23,18 @@ class WallLocalization : public Command {
     std::vector<WallSensor*> sensors;
     drivetrain* chassis;
 
-    AxisUncertainty xUncertainty;
+    AxisUncertainty xUncertainty; //we use this to determine how wide the gate should be to let readings in
     AxisUncertainty yUncertainty;
     double lastOdometer = 0;
     bool travelSeeded = false;
-    double baseGate, driftFraction, maxGate;
+    double baseGate, driftFraction, maxGate; //gate settings
 
     struct WallEstimate {
         bool hasSensor = false;
         bool inRange = false;
         double distFromWall = 0;
         double coordinate = 0;
-        double raw = -1; //sensor's own reading (in) before offsets, -1 = none
+        double raw = -1; //sensor's own reading before offsets, -1 = none
     };
 
     struct AxisLog {
@@ -56,7 +56,7 @@ class WallLocalization : public Command {
     };
 
     double travel_odometer();
-    void accrue_travel();
+    void accrue_travel(); //add odom distance to travel variable
     bool has_fresh_sensor();
     float cardinal_deviation(float globalTheta);
     WallEstimate estimate_from_wall(WallSensor::Side side, float poseVal, float globalTheta, bool isXAxis);
@@ -66,7 +66,7 @@ class WallLocalization : public Command {
     void log_slant_reject(float globalTheta, float angleDeviation, int now);
 
     public:
-    enum class Quadrant { PosXPosY, PosXNegY, NegXPosY, NegXNegY };
+    enum class Quadrant { PosXPosY, PosXNegY, NegXPosY, NegXNegY }; //used for start pos and such
 
     WallLocalization(std::vector<WallSensor*> sensors, drivetrain* chassis,
                      double base_gate = 1.8, double drift_fraction = 0.05, double max_gate = 6.0)

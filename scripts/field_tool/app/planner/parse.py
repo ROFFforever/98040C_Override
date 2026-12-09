@@ -378,7 +378,7 @@ def parse_plan(name, cpp_text, h_text=""):
 
     extras = []
     for inc in _includes(h_text) + _includes(cpp_text):
-        if inc not in BASE_INCLUDES and inc != f"GeneratedAutons/{name}.h" and inc not in extras:
+        if inc not in BASE_INCLUDES and inc != f"Autons/{name}.h" and inc not in extras:
             extras.append(inc)
     plan.extra_includes = ", ".join(extras)
 

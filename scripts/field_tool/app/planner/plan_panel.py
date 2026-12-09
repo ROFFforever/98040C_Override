@@ -380,7 +380,7 @@ class PlanPanel(QWidget):
                 bar = view.verticalScrollBar().value()
                 view.setPlainText(text)
                 view.verticalScrollBar().setValue(bar)
-        self.export_label.setText(f"→ src/GeneratedAutons/{export_paths(plan)[1].name}")
+        self.export_label.setText(f"→ src/Autons/{export_paths(plan)[1].name}")
 
     def _fill_tree(self):
         planner, plan, sim = self.planner, self.planner.plan, self.planner.sim

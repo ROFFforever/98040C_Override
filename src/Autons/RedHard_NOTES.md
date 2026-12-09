@@ -1,8 +1,8 @@
 # RedHard / BlueHard notes
 
 Route in one line: preload -> R' (red Goal), then out to Autonomous Line cross C for one red/yellow pin + the line cup -> stacked on neutral Goal N4, then flip the Bottom toggle to red and stop clear of it.
-Files: `include/GeneratedAutons/RedHard.h`, `src/GeneratedAutons/RedHard.cpp`, selector `AUTON_SELECT` in `autonomous()` (`src/main.cpp`: 0 = old test code, 1 = RedHard, 2 = BlueHard).
-Verified: `pros make bin/GeneratedAutons/RedHard.cpp.o` and `bin/main.cpp.o` compile. Timing/legality numbers below come from a footprint + trapezoid model replayed from the commands in `RedHard.cpp` itself (scratch scripts, not in the repo). Nothing was run on a robot.
+Files: `include/Autons/RedHard.h`, `src/Autons/RedHard.cpp`, selector `AUTON_SELECT` in `autonomous()` (`src/main.cpp`: 0 = old test code, 1 = RedHard, 2 = BlueHard).
+Verified: `pros make bin/Autons/RedHard.cpp.o` and `bin/main.cpp.o` compile. Timing/legality numbers below come from a footprint + trapezoid model replayed from the commands in `RedHard.cpp` itself (scratch scripts, not in the repo). Nothing was run on a robot.
 
 ## 0. Layout assumptions (read first)
 

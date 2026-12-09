@@ -9,7 +9,7 @@ public:
     static constexpr int MISSING_SENSORS = -2;
 
     // every drive motor cartridge on this robot is blue (600rpm internal speed)
-    static constexpr double CARTRIDGE_RPM = 600.0;
+    static constexpr double CARTRIDGE_RPM = 200.0;
 
     static constexpr double RPM_450 = 450.0;
     static constexpr double RPM_360 = 360.0;

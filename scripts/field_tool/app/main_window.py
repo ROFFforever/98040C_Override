@@ -265,8 +265,8 @@ class MainWindow(QMainWindow):
 
     def _delete_plan(self):
         name = self.planner.plan.name
-        if QMessageBox.question(self, "Delete plan", f"Delete the plan {name}?\n\nThis deletes src/GeneratedAutons/"
-                                f"{name}.cpp and include/GeneratedAutons/{name}.h - the plan IS that code.") \
+        if QMessageBox.question(self, "Delete plan", f"Delete the plan {name}?\n\nThis deletes src/Autons/"
+                                f"{name}.cpp and include/Autons/{name}.h - the plan IS that code.") \
                 == QMessageBox.Yes:
             self.planner.delete_plan()
 
@@ -279,10 +279,10 @@ class MainWindow(QMainWindow):
         call = f"{fn}({args});" if plan.style == "lines" else f"await({fn}({args}));"
         QMessageBox.information(
             self, "Saved",
-            f"The plan is include/GeneratedAutons/{fn}.h and src/GeneratedAutons/{fn}.cpp - it autosaves, and "
+            f"The plan is include/Autons/{fn}.h and src/Autons/{fn}.cpp - it autosaves, and "
             "edits to the .cpp show up here within a second.\n\n"
-            f"In main.cpp:\n    #include \"GeneratedAutons/{fn}.h\"\nand in autonomous():\n    {call}\n\n"
-            "GeneratedAutons isn't a cold folder, so a normal build picks it up.")
+            f"In main.cpp:\n    #include \"Autons/{fn}.h\"\nand in autonomous():\n    {call}\n\n"
+            "Autons isn't a cold folder, so a normal build picks it up.")
 
     def closeEvent(self, event):
         self.planner.save()

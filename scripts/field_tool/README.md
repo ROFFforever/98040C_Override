@@ -2,7 +2,7 @@
 
 Field viewer that will grow into the path planner / run comparison tool (plan vs odom vs camera).
 
-Run from the repo root: `python scripts/field_tool/run.py` (needs PySide6 + numpy, which the system Python already has).
+Run from the repo root: `.venv/bin/python scripts/field_tool/run.py` (needs PySide6 + numpy; on the Mac they live in the project `.venv`, on the school laptop the system Python has them).
 
 ## Layout
 - `run.py`: entry point
@@ -22,7 +22,7 @@ Run from the repo root: `python scripts/field_tool/run.py` (needs PySide6 + nump
   - `simulate.py`: pose after each step, timing, warnings
   - `codegen.py`: plan → `.h` / `.cpp`
   - `parse.py`: `.cpp` → plan (reads back the generated shape plus hand edits; unknown lines become Custom code steps)
-  - `store.py`: plans live in `src/GeneratedAutons/<name>.cpp` (+ `include/GeneratedAutons/<name>.h`), old json plans migrate on first open
+  - `store.py`: plans live in `src/Autons/<name>.cpp` (+ `include/Autons/<name>.h`), old json plans migrate on first open
   - `planner.py`: state, placing, autosave
   - `playback.py`: plan → a playable trace, auto start-time alignment
   - `plan_overlay.py` / `plan_panel.py`: field drawing / side panel
@@ -59,7 +59,7 @@ Build an auton out of your existing factories, see it on the field, export C++.
 - **Chaining (Min speed)**: Rotate, Face, Swing, Move to point, Drive to point and Move forward have a *Min speed (chain)* box (last argument, 0 = off). Above 0 the motion never slows below it, hands off the moment it crosses its target (or the early exit range), and leaves the motors running into the next motion, like LemLib's `minSpeed`. Turns take it out of 127, moves in in/s (the profile plans to arrive at that speed instead of 0). The planner drops the settle time for these and the path timing uses the faster arrival. Only use it when another motion follows: the last step of an auton should stay at 0. *Turn gate* on Move to point is the `turn_gate` argument (auto = 30°).
 - **Slow zones** (9 / 0): *Move to point (slow zones)* and *Move forward (slow zones)* are `moveToPointZoned` / `moveForwardZoned`: one motion where the first *Slow start* and last *Slow end* inches are capped at *Slow speed* (in/s) and the middle runs fast. Use them instead of splicing a slow move onto a fast one. Either zone can be 0.
 - **Warnings**: robot outline past the wall, an async chassis command getting cancelled by the next chassis command (the scheduler's CancelRunning), over the 15 s / 60 s limit. Times are rough estimates from the profile's speeds, not a real sim.
-- **Export** (Ctrl+E): writes `include/GeneratedAutons/<name>.h` and `src/GeneratedAutons/<name>.cpp`. Not `src/Autons/`: that's a COLD_DIR, and the cold build only takes its top-level files, so a subfolder there would never compile. Include the header in `main.cpp` and call it from `autonomous()` (Lines: `name(&chassis);`, Sequence: `await(name(&chassis));`). Each file's first line holds a hash. If you edit the file by hand, export asks before overwriting it.
+- **Export** (Ctrl+E): writes `include/Autons/<name>.h` and `src/Autons/<name>.cpp`. Include the header in `main.cpp` and call it from `autonomous()` (Lines: `name(&chassis);`, Sequence: `await(name(&chassis));`). Each file's first line holds a hash. If you edit the file by hand, export asks before overwriting it.
 - The plan IS the exported `.cpp`: it autosaves there, and edits made to the file (VS Code, anything) show up in
   the tool within a second. If the file is mid-edit and unreadable, the tool keeps the
   last good plan and shows a warning. The name is the C++ function name. Only files the tool wrote (first line
