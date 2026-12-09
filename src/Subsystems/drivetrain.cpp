@@ -1,6 +1,8 @@
 #include "Subsystems/drivetrain.h"
 #include <cmath>
 #include <cstdint>
+#include <string>
+#include <format>
 #include "Controllers/velocity_feed_forward.hpp"
 #include "Telemetry/telemetry.h"
 #include "util/mathUtils.h"
@@ -15,6 +17,21 @@ static int side_voltage(pros::MotorGroup* motors){
     double sum = 0;
     for(int32_t v : volts) sum += v;
     return (int)(sum / volts.size());
+}
+
+//"[a, b, c]" list of one value per motor, for the per-motor telemetry line
+template <typename T>
+static std::string json_list(const std::vector<T>& vals){
+    std::string out = "[";
+    for(size_t i = 0; i < vals.size(); i++) out += (i ? ", " : "") + std::format("{}", vals[i]);
+    return out + "]";
+}
+
+//total measured current draw (mA) across one side's motors
+static int side_current(pros::MotorGroup* motors){
+    int total = 0;
+    for(int32_t a : motors->get_current_draw_all()) total += a;
+    return total;
 }
 
 double odom_wheel::get_dist_delta(){
@@ -121,9 +138,26 @@ void drivetrain::periodic(){
         double vertDist = (vert_odom != nullptr && vert_odom->odom_sensor != nullptr) ? vert_odom->current_val : 0.0;
         double horizDist = (horiz_odom != nullptr && horiz_odom->odom_sensor != nullptr) ? horiz_odom->current_val : 0.0;
         //voltL/voltR: average measured motor voltage per side (mV), so camera runs can check kV and 12V saturation
-        TELEMETRY.send(Telemetry::Channel::Pose, std::format("{{\"t\": {}, \"x\": {}, \"y\": {}, \"heading\": {}, \"vert\": {}, \"horiz\": {}, \"motorL\": {}, \"motorR\": {}, \"voltL\": {}, \"voltR\": {}}}\n",
+        //ampL/ampR: total motor current per side (mA). battV/battA: battery voltage (mV) and current (mA) at the brain,
+        //so a run shows whether the ~9V motor ceiling is battery sag (battV drops) or the motors limiting themselves (battV stays high)
+        TELEMETRY.send(Telemetry::Channel::Pose, std::format("{{\"t\": {}, \"x\": {}, \"y\": {}, \"heading\": {}, \"vert\": {}, \"horiz\": {}, \"motorL\": {}, \"motorR\": {}, \"voltL\": {}, \"voltR\": {}, \"ampL\": {}, \"ampR\": {}, \"battV\": {}, \"battA\": {}}}\n",
             pros::millis(), pos.x, pos.y, radToDeg(pos.theta), vertDist, horizDist, getLeftDistance(), getRightDistance(),
-            side_voltage(leftMotors), side_voltage(rightMotors)));
+            side_voltage(leftMotors), side_voltage(rightMotors), side_current(leftMotors), side_current(rightMotors),
+            pros::battery::get_voltage(), pros::battery::get_current()));
+
+        //per-motor line every 50ms (port order as in the MotorGroup): applied voltage (mV), current (mA),
+        //current limit (mA), temperature (C). Shows whether one motor (e.g. a 5.5W one) or heat is what caps a side
+        static uint32_t lastMotorLog = 0;
+        uint32_t nowMs = pros::millis();
+        if(nowMs - lastMotorLog >= 50){
+            lastMotorLog = nowMs;
+            TELEMETRY.send(Telemetry::Channel::Pose, std::format(
+                "{{\"t\": {}, \"motors\": true, \"vL\": {}, \"vR\": {}, \"aL\": {}, \"aR\": {}, \"limL\": {}, \"limR\": {}, \"tempL\": {}, \"tempR\": {}}}\n",
+                nowMs, json_list(leftMotors->get_voltage_all()), json_list(rightMotors->get_voltage_all()),
+                json_list(leftMotors->get_current_draw_all()), json_list(rightMotors->get_current_draw_all()),
+                json_list(leftMotors->get_current_limit_all()), json_list(rightMotors->get_current_limit_all()),
+                json_list(leftMotors->get_temperature_all()), json_list(rightMotors->get_temperature_all())));
+        }
         }
 }
 

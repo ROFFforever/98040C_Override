@@ -67,7 +67,7 @@ odom_wheel horiz(&horizRotation, 1.25, 2.75); //1.25 back of center (was 0.75, c
 //controllers
 PID residual_lateral_PID(1.0 * 1000,0,32*100,0,0); //kD 25 -> 32: runs 286-289 overshot 0.25-0.5in. kD 45 -> 25: run_285 crawled the last inch (overdamped). PID tuning run 3 (run_35 P-only 0.95: 2.6in overshoot; run_37 kP 1.0 kD 20: 1.76in overshoot). Was kP 0.95, kD 26 (tuned with the old 1.55V kS)
 //PID residual_lateral_PID(0 * 1000,0,0*100,0,0);
-PID angular_pid(26 * 1000.0,0,1800 * 100,0,0, 7000); //angular tuning (run_50 P-only: 31deg overshoot, 5 swings). Was kP 26, kD 1457
+PID angular_pid(26 * 1000.0,0,2100 * 100,0,0); //kD 2400 -> 2100: run_311/312 stopped 2.5-4° short, sprang back, stalled 0.4-0.6° short. kD 1800: runs 306-310 (90°, 12V) overshot 5-7°. No output cap: new bot is less tip/scrub prone (was 7000 mV). angular tuning (run_50 P-only: 31deg overshoot, 5 swings). Was kP 26, kD 1457
 //avg of run_273 + run_278 (robot with lift/claw, refit from the vert pod). Old: kV 0.152, kA 0.010, kS 0.39 (kav_trial_2+3)
 velocity_feed_forward ff_lateral( 0.149 * 1000,  // kV
                           0.010 * 1000, // kA is 0 because it doens't pull much weight
@@ -160,18 +160,18 @@ LiftTeleopCommand liftTeleop(&lift, &controller, {
 //tracking point (tag profile fixed 10/16). Measured from the odom point it's 7.7-7.8
 //sensor's measuring point sits 5/8in further toward robot center than CAD says, so every vertOffset moves 5/8in inward
 constexpr float kWallZeroInset = 0.625f;
-WallSensor back_wall_sensor(15, -5.627f, -0.131f - kWallZeroInset,  WallSensor::Side::BACK); //5.627 right, 0.131 forward of center
+WallSensor back_wall_sensor(20, -5.9f, -0.232f - kWallZeroInset,  WallSensor::Side::BACK); //5.627 right, 0.131 forward of center
 
 //vertOffset=0.75  horizOffset=7.26
 //vertOffset was 6.875; 5.85 from the camera fit on the 10/16 runs (read ~1in long)
-WallSensor left_wall_sensor(13, 2.814f, 4.968f - kWallZeroInset,  WallSensor::Side::LEFT); //4.968 left, 2.814 forward of center (CAD)
+WallSensor left_wall_sensor(14, 1.57f, 4.265f - kWallZeroInset,  WallSensor::Side::LEFT); //4.968 left, 2.814 forward of center (CAD)
 
 // vertOffset=7.30  horizOffset=1.80
-WallSensor front_wall_sensor(14, -6.256f, 0.39f,  WallSensor::Side::FRONT); //6.076 left, 1.25 forward of center
+WallSensor front_wall_sensor(15, -5.2f, 1.1f,  WallSensor::Side::FRONT); //6.076 left, 1.25 forward of center
 
 
 //vertOffset was 6.50; 5.80 from the camera fit on the 10/16 runs (read ~0.7in long)
-WallSensor right_wall_sensor(16, -2.512f, 4.182f,  WallSensor::Side::RIGHT); //4.916 right, 2.184 forward of center (CAD)
+WallSensor right_wall_sensor(19, -1.9f, 4.46f,  WallSensor::Side::RIGHT); //4.916 right, 2.184 forward of center (CAD)
 
 
 drivetrain chassis(&leftMotors, &rightMotors, &imu, Units::WHEEL_325, 333, &vert, &horiz, &angular_pid, &ff_lateral, &ff_angular, &residual_lateral_PID); // 450 = wheel's actual output rpm after gearing //720 measured: motor distance matched the vert pod on a push test + kAV trial 1 (60:36 on 200rpm math gives 333 but reads ~2.1x short)
@@ -296,7 +296,7 @@ void initialize() {
 	chassis.set_speeds_lateral(Speed::NORMAL, {60.0, 0.0, 90.0}); // cruise_vel, final_vel, accel. was 75: every leg a triangle, peak 5-7V of 12 (run_110-121)
 	chassis.set_speeds_lateral(Speed::FAST, {80.0, 0.0, 85.0}); // cruise_vel, final_vel, accel
 
-	chassis.angular_kS = 700; //stall kick, run_57 stuck at 0.45deg with 400 kick + 200 P. Was 1910 (old drivetrain)
+	chassis.angular_kS = 1200; //stall kick, 700 -> 1200: run_311/312 sat still 0.4-0.6° short at ~0.9-1.0V total. Was: stall kick, run_57 stuck at 0.45deg with 400 kick + 200 P. Was 1910 (old drivetrain)
 	chassis.lateral_kS = 810; //ff_lateral kS, residual push used by LateralPIDTune + tank_motion_profile
 #else
 	chassis.set_speeds_lateral(Speed::SLOW, {50.0, 0.0, 25.0});
@@ -517,13 +517,15 @@ void opcontrol() {
 
 
 	//Tuning channel is only turned on here, logs go to the SD run file
-	TELEMETRY.setEnabled(Telemetry::Channel::Tuning, true);
-	// AngularPIDTune angularTune(&chassis, 150.0, 2500, 9000); // 150° step, 2.5s window, 9V cap (run_64/66 hopped at 12V)
+	// TELEMETRY.setEnabled(Telemetry::Channel::Tuning, true);
+	//angular tuning done (kD 2100, kick 1200): 90° runs 313-319 overshot 0.1-2.1°, Rotate exit ~0.68s. 180° runs 320-332 overshoot ~5°, exit 0.80-0.86s.
+	//The ~8.6V side average at full power is the 5.5W middle motors (ports 1, 9) limiting themselves, not battery sag or the cap (run_332 per-motor log)
+	// AngularPIDTune angularTune(&chassis, 180.0, 2500, 10000);
 	// angularTune.schedule();
 	//LateralPIDTune lateralTune(&chassis, 36, 10000);
 	//pure PID step (no FF), 36in, 4s window
-	LateralPIDTune lateralTune(&chassis, 60, 4000); //36in passed (run_290), 12in passed (run_302), now 60in
-	lateralTune.schedule();
+	// LateralPIDTune lateralTune(&chassis, 60, 4000); //36in passed (run_290), 12in passed (run_302), now 60in
+	// lateralTune.schedule();
 
 	// Step-response test for cascade_lift_pid (declared near the other
 	// controllers above, currently 0/0/0 - tune it here). targetDeg is a raw
