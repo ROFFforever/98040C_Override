@@ -56,7 +56,7 @@
 bool wall_enabled=true;
 
 #ifdef ROBOT_MAIN
-pros::MotorGroup leftMotors({2, -1, -3}, pros::v5::MotorGears::green);   // port numbers; negative = reversed
+pros::MotorGroup leftMotors({2, -1, -4}, pros::v5::MotorGears::green);   // port numbers; negative = reversed
 pros::MotorGroup rightMotors({-8, 9, 10}, pros::v5::MotorGears::green);
 pros::Imu imu(12);
 pros::Rotation vertRotation(7); //reverse angle
@@ -87,8 +87,8 @@ pros::Motor lift_2(5); //mirrored on the other side, so reversed below. Flip to 
 PID lift_pid(1200, 0, 0, 0, 0);
 Lift lift({{&lift_1, false}, {&lift_2, true}}, &lift_pid);
 
-pros::Motor claw_oc(7);
-pros::Motor claw_suction(4);
+pros::Motor claw_oc(16);
+pros::Motor claw_suction(17);
 PID claw_pid(25, 0, 0, 0, 0);               // TODO TUNE
 Claw claw({{&claw_oc, false}}, {{&claw_suction, true}}, &claw_pid);
 
@@ -160,18 +160,18 @@ LiftTeleopCommand liftTeleop(&lift, &controller, {
 //tracking point (tag profile fixed 10/16). Measured from the odom point it's 7.7-7.8
 //sensor's measuring point sits 5/8in further toward robot center than CAD says, so every vertOffset moves 5/8in inward
 constexpr float kWallZeroInset = 0.625f;
-WallSensor back_wall_sensor(20, -5.9f, -0.232f - kWallZeroInset,  WallSensor::Side::BACK); //5.627 right, 0.131 forward of center
+WallSensor back_wall_sensor(20, -5.9f, 0.92f,  WallSensor::Side::BACK); //5.627 right, 0.131 forward of center
 
 //vertOffset=0.75  horizOffset=7.26
 //vertOffset was 6.875; 5.85 from the camera fit on the 10/16 runs (read ~1in long)
-WallSensor left_wall_sensor(14, 1.57f, 4.265f - kWallZeroInset,  WallSensor::Side::LEFT); //4.968 left, 2.814 forward of center (CAD)
+WallSensor left_wall_sensor(14, 1.8f, 5.47f,  WallSensor::Side::LEFT); //4.968 left, 2.814 forward of center (CAD)
 
 // vertOffset=7.30  horizOffset=1.80
-WallSensor front_wall_sensor(15, -5.2f, 1.1f,  WallSensor::Side::FRONT); //6.076 left, 1.25 forward of center
+WallSensor front_wall_sensor(15, -5.3f, 2.54f,  WallSensor::Side::FRONT); //6.076 left, 1.25 forward of center
 
 
 //vertOffset was 6.50; 5.80 from the camera fit on the 10/16 runs (read ~0.7in long)
-WallSensor right_wall_sensor(19, -1.9f, 4.46f,  WallSensor::Side::RIGHT); //4.916 right, 2.184 forward of center (CAD)
+WallSensor right_wall_sensor(19, -1.1f, 5.62f,  WallSensor::Side::RIGHT); //4.916 right, 2.184 forward of center (CAD)
 
 
 drivetrain chassis(&leftMotors, &rightMotors, &imu, Units::WHEEL_325, 333, &vert, &horiz, &angular_pid, &ff_lateral, &ff_angular, &residual_lateral_PID); // 450 = wheel's actual output rpm after gearing //720 measured: motor distance matched the vert pod on a push test + kAV trial 1 (60:36 on 200rpm math gives 333 but reads ~2.1x short)
