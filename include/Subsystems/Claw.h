@@ -7,7 +7,7 @@
 
 //named claw positions(getAngle() units = open/close motor degrees). Pass these to Claw::moveTo
 namespace ClawPos {
-    constexpr double CLOSED = -200;
+    constexpr double CLOSED = -67;
     constexpr double START = 0; //the claw starts every match fully open, so fully open reads 0. resetPosition(START) in initialize()
     constexpr double OPEN = START; //fully open is the zero point
 }

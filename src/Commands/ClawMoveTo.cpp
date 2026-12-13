@@ -6,6 +6,10 @@
 //TODO TUNE: placeholders until the claw's accuracy has been tested
 const double claw_default_exit_range = 5; //degrees
 const double claw_default_max_time = 2;   //seconds
+const int claw_close_mV = 10000;
+const int claw_grip_mV = 2500;
+const int claw_open_mV = 10000;
+const int claw_hold_open_mV = 2500;
 
 ClawMoveTo::ClawMoveTo(Claw* claw, double target_deg, double exit_range, double max_time, int max_speed, int min_speed, bool relative){
     this->claw=claw;
@@ -23,6 +27,7 @@ void ClawMoveTo::initialize(){
     finished = false;
     start_time = pros::millis();
     if(relative) target_deg = claw->getAngle() + offset_deg; //re-resolved on every press
+    closing = target_deg < claw->getAngle() + exit_range;
 
     PID* pid = claw->getPID();
     pid->reset(target_deg - claw->getAngle());
@@ -38,14 +43,26 @@ void ClawMoveTo::execute(){
     }
 
     double angle = claw->getAngle();
-    if(fabs(target_deg - angle) <= exit_range){
-        finished = true;
+    if(closing){
+        if(angle <= target_deg + exit_range){
+            finished = true;
+            return;
+        }
+        claw->spin(-claw_close_mV);
         return;
     }
 
-    //closing(target below current angle): flat 9V instead of PID, so it grips hard the whole way
-    if(target_deg < angle){
-        claw->spin(-9000);
+    if(!closing){
+        if(angle >= target_deg - exit_range){
+            finished = true;
+            return;
+        }
+        claw->spin(claw_open_mV);
+        return;
+    }
+
+    if(fabs(target_deg - angle) <= exit_range){
+        finished = true;
         return;
     }
 
@@ -57,6 +74,14 @@ void ClawMoveTo::execute(){
 }
 
 void ClawMoveTo::end(bool interrupted){
+    if(closing && !interrupted && target_deg <= ClawPos::CLOSED){
+        claw->spin(-claw_grip_mV);
+        return;
+    }
+    if(!closing && !interrupted){
+        claw->spin(claw_hold_open_mV);
+        return;
+    }
     //only actually holds position if the motors' brake mode is HOLD
     claw->brake();
 }

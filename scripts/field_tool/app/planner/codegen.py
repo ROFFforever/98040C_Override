@@ -8,6 +8,7 @@ start pose when there's no setPose) and parse.py reads the whole file back, so h
 import hashlib
 
 from app import field_config as cfg
+from app.planner.parse import _comment_text
 from app.planner.plan import Group, identifier
 from app.planner.steps import num
 
@@ -37,12 +38,42 @@ def command_expr(step):
     return f"{kind.call}({', '.join(_arg(prm, v) for prm, v in args[:last + 1])})"
 
 
-def _comment(note):
+def _comment(note, raw=""):
+    if raw and _comment_text(raw) == note.strip():
+        return " " + raw
     return f" // {note.strip()}" if note.strip() else ""
 
 
+def _lead_lines(lead, indent):
+    return [indent + ln for raw in lead for ln in raw.split("\n")]
+
+
+def _with_comma(line, comma):
+    code, sep, comment = line.partition("//")
+    stripped = code.rstrip().rstrip(";")
+    return stripped + comma + ((" " + sep + comment) if sep else "")
+
+
+def _element_lines(step, indent, comma):
+    out = _lead_lines(step.lead, indent)
+    if step.type in ("code", "helper"):
+        code = _code_lines(step)
+        if not code and step.lead:
+            return out
+        if any("//" in ln for ln in code) or len(code) > 1 and any("/*" in ln for ln in code):
+            last = max((i for i, ln in enumerate(code) if ln.partition("//")[0].strip()), default=len(code) - 1)
+            code[last] = _with_comma(code[last], comma)
+            out.append(indent + code[0])
+            out += [indent + ln for ln in code[1:]]
+            if step.note.strip() and not step.raw_note:
+                out[-1] += _comment(step.note)
+            return out
+    out.append(f"{indent}{_element(step)}{comma}{_comment(step.note, step.raw_note)}")
+    return out
+
+
 def _code_lines(step):
-    return [ln.rstrip() for ln in step.params["text"].strip().splitlines() if ln.strip()]
+    return [ln if "//" in ln else ln.rstrip() for ln in step.params["text"].lstrip().rstrip("\n").splitlines() if ln.strip()]
 
 
 def _ensure_semicolon(line):
@@ -58,7 +89,7 @@ def _element(step):
     """A step as one element of a Sequence's command list (no trailing comma)."""
     if step.type == "wait":
         return f"new WaitCommand({int(step.params['ms'])})"
-    if step.type == "code":  #has to be a Command* expression in here
+    if step.type in ("code", "helper"):  #has to be a Command* expression in here
         return " ".join(ln.strip() for ln in _code_lines(step)).rstrip(";") or "nullptr /* empty code step */"
     return command_expr(step)
 
@@ -66,9 +97,10 @@ def _element(step):
 def _sequence_block(steps, indent):
     """'new Sequence({' ... '})' split over lines, elements indented one level deeper."""
     out = ["new Sequence({"]
+    real = [k for k, s in enumerate(steps) if not (s.type == "code" and not _code_lines(s) and s.lead)]
     for k, s in enumerate(steps):
-        comma = "," if k < len(steps) - 1 else ""
-        out.append(f"{indent}{IND}{_element(s)}{comma}{_comment(s.note)}")
+        comma = "," if real and k in real and k != real[-1] else ""
+        out += _element_lines(s, indent + IND, comma)
     out.append(f"{indent}}})")
     return out
 
@@ -76,6 +108,7 @@ def _sequence_block(steps, indent):
 def _lines_body(plan):
     body = []
     for item in plan.items:
+        body += _lead_lines(item.lead, IND)
         if isinstance(item, Group):
             block = _sequence_block(item.steps, IND)
             if item.is_async:
@@ -84,13 +117,26 @@ def _lines_body(plan):
             else:
                 block[0] = "await(" + block[0]
                 block[-1] += ");"
-            block[0] += _comment(item.note)
+            if item.inline and not any(s.lead or s.note.strip() or len(_code_lines(s)) > 1
+                                       for s in item.steps if s.type in ("code", "helper") or s.lead or s.note.strip()):
+                inner = ", ".join(_element(s) for s in item.steps)
+                line = f"(new Sequence({{{inner}}}))->schedule();" if item.is_async else f"await(new Sequence({{{inner}}}));"
+                if item.raw_note or not item.tail or _comment_text(item.tail) != item.note.strip():
+                    line += _comment(item.note, item.raw_note)
+                if item.tail and (item.raw_note or _comment_text(item.tail) == item.note.strip()):
+                    line += " " + item.tail
+                body.append(IND + line)
+                continue
+            tail_note = not item.raw_note and item.tail and _comment_text(item.tail) == item.note.strip()
+            block[0] += "" if tail_note else _comment(item.note, item.raw_note)
+            if tail_note or (item.raw_note and item.tail):
+                block[-1] += " " + item.tail
             body.append(IND + block[0])
             body += block[1:]
             continue
         if item.type == "wait":
-            body.append(f"{IND}pros::delay({int(item.params['ms'])});{_comment(item.note)}")
-        elif item.type == "code":
+            body.append(f"{IND}pros::delay({int(item.params['ms'])});{_comment(item.note, item.raw_note)}")
+        elif item.type in ("code", "helper"):
             code = _code_lines(item)
             if code:
                 code[-1] = _ensure_semicolon(code[-1])
@@ -98,9 +144,9 @@ def _lines_body(plan):
                 body.append(f"{IND}// {item.note.strip()}")
             body += [IND + ln for ln in code]
         elif item.is_async:
-            body.append(f"{IND}{command_expr(item)}->schedule();{_comment(item.note)}")
+            body.append(f"{IND}{command_expr(item)}->schedule();{_comment(item.note, item.raw_note)}")
         else:
-            body.append(f"{IND}await({command_expr(item)});{_comment(item.note)}")
+            body.append(f"{IND}await({command_expr(item)});{_comment(item.note, item.raw_note)}")
     return body
 
 
@@ -117,17 +163,23 @@ def _signature(plan, fn):
 
 def _set_pose(plan):
     pose = f"chassis->setPose({num(plan.start_x)}, {num(plan.start_y)}, degToRad({num(plan.start_heading)}));"
+    pc = plan.pose_comments
+    def slot(name, default):
+        if pc is None:
+            return " " + default
+        return " " + pc[name] if pc.get(name) else ""
     if not _wall_pose(plan):
-        return f"{IND}{pose} //starting pose"
+        if pc is not None and not pc.get("pose"):
+            return f"{IND}{pose}" + slot("end", "")
+        return f"{IND}{pose}" + slot("pose", "//starting pose")
     quad = ("Pos" if plan.start_x >= 0 else "Neg") + "X" + ("Pos" if plan.start_y >= 0 else "Neg") + "Y"
     args = [num(plan.start_heading), f"WallLocalization::Quadrant::{quad}"]
     if plan.wall_max_error:  #nominal = the start pose, so dragging the start keeps the check in sync
         args += [num(plan.wall_max_error), num(plan.start_x), num(plan.start_y)]
     return "\n".join([
-        f"{IND}if(!wallLoc->set_initial_pose({', '.join(args)})){{"
-        " //seed pose from the wall sensors",
-        f"{IND}{IND}{pose} //sensors missed, use the nominal start pose",
-        f"{IND}}}"])
+        f"{IND}if(!wallLoc->set_initial_pose({', '.join(args)})){{" + slot("if", "//seed pose from the wall sensors"),
+        f"{IND}{IND}{pose}" + slot("pose", "//sensors missed, use the nominal start pose"),
+        f"{IND}}}" + ("" if pc is None else slot("end", ""))])
 
 
 def _used_includes(plan):
@@ -163,7 +215,7 @@ def generate(plan):
                        + [f'#include "{h}"' for h in extra]
                        + ["", f"{_signature(plan, fn)};", ""])
 
-    body = [f'#include "Autons/{fn}.h"'] + [f'#include "{h}"' for h in _used_includes(plan)]
+    body = ([plan.preamble] if plan.preamble else []) + [f'#include "Autons/{fn}.h"'] + [f'#include "{h}"' for h in _used_includes(plan)]
     if plan.helpers.strip():  #hand-written helper functions, kept between the includes and the auton
         body += ["", plan.helpers.strip("\n")]
     body += ["", _signature(plan, fn) + "{"]

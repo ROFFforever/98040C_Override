@@ -1,5 +1,5 @@
 {
-  "active": "Turkey Trot Bot",
+  "active": "Test Bot",
   "profiles": [
     {
       "name": "Test Bot",
@@ -19,6 +19,21 @@
     {
       "name": "Turkey Trot Bot",
       "length_in": 19.0,
+      "width_in": 13.75,
+      "center_forward_in": 0.0,
+      "center_left_in": 0.0,
+      "track_width_in": 10.0,
+      "slow_vel": 40.0,
+      "slow_accel": 65.0,
+      "normal_vel": 60.0,
+      "normal_accel": 75.0,
+      "fast_vel": 80.0,
+      "fast_accel": 85.0,
+      "turn_rate_dps": 300.0
+    },
+    {
+      "name": "sunshine bot",
+      "length_in": 15.9,
       "width_in": 13.75,
       "center_forward_in": 0.0,
       "center_left_in": 0.0,

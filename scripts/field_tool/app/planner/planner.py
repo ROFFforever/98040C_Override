@@ -5,7 +5,7 @@ import math
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from app import settings
-from app.planner import codegen, parse, store
+from app.planner import codegen, helpers, parse, store
 from app.planner.motion import wrap
 from app.planner.parse import ParseError
 from app.planner.plan import Group, Plan, Step, identifier
@@ -419,7 +419,7 @@ class Planner(QObject):
 
     def begin_drag(self, key):
         self.dragging = True
-        if key[0] in ("point", "distance", "angle"):
+        if key[0] in ("point", "distance", "angle", "helper_point"):
             self.select(key[1])
         self.changed.emit()  #outlines switch to the dragged step
 
@@ -437,6 +437,20 @@ class Planner(QObject):
             ang = snap(ang, 1.0, 15.0, use_coarse) % 360
             near = round(ang / 90) * 90  #magnet to 0/90/180/270 so exact cardinals are easy to hit
             self.plan.start_heading = near % 360 if abs(ang - near) <= 4 else ang
+        elif kind == "helper_point":
+            step = self.plan.get(key[1])
+            if step is None or step.type != "helper":
+                return
+            sx, sy = snap(x, 0.1, 1.0, use_coarse), snap(y, 0.1, 1.0, use_coarse)
+            if helpers.is_block(step.params["text"]):
+                text = helpers.move_point_text(step.params["text"], key[2], sx, sy)
+                if text is not None and text != step.params["text"]:
+                    step.params["text"] = text
+                    self._commit()
+                return
+            helpers.move_point(step.params["text"], key[2], sx, sy)
+            self._commit(save=False)
+            return
         else:
             step = self.plan.get(key[1])
             sim = self.sim.by_path.get(key[1])

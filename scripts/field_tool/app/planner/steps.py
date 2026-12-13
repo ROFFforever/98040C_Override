@@ -332,5 +332,29 @@ STEP_TYPES = [
 BY_ID = {s.id: s for s in STEP_TYPES}
 
 
+def _sim_helper(pose, p, profile):
+    from app.planner import helpers
+    return helpers.simulate(pose, p, profile)
+
+
+def _describe_helper(p):
+    from app.planner import helpers
+    return helpers.describe(p["text"])
+
+
+def _sim_helper_time(pose, p, profile):
+    m = Motion(pose)
+    m.hold(p["s"])
+    if p.get("note"):
+        m.notes.append(p["note"])
+    return m
+
+
+BY_ID["helper"] = StepType("helper", "Helper call", "", (Param("text", "C++", "text", "", optional=False),),
+                           _sim_helper, _describe_helper)
+BY_ID["helper_time"] = StepType("helper_time", "Helper line", "", (), _sim_helper_time,
+                                lambda p: p.get("note") or "helper line", drivetrain=False)
+
+
 def default_params(type_id):
     return {prm.name: prm.default for prm in BY_ID[type_id].params}

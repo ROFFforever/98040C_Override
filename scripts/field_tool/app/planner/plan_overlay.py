@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QGraphicsItem
 
 from app import field_config as cfg
 from app.field_view import INTERACTIVE, field_to_scene, scene_to_field
+from app.planner import helpers
 from app.run_overlay import RobotGhost
 
 ANGLE_HANDLE_IN = 14.0   #how far out from the robot the heading / angle handles sit
@@ -180,6 +181,9 @@ class PlanOverlay:
                       plan.start_y + ANGLE_HANDLE_IN * math.sin(h), "diamond", cfg.PLAN_START_COLOR))
         for s in sim.steps:
             kind = s.step.kind
+            if s.step.type == "helper":
+                for i, sub in enumerate(helpers.point_handles(s.step.params["text"])):
+                    specs.append((("helper_point", s.path, i), sub.params["x"], sub.params["y"], "circle", cfg.PLAN_COLOR))
             if kind.handle == "point":  #every waypoint is always draggable
                 specs.append((("point", s.path), s.step.params["x"], s.step.params["y"], "circle", cfg.PLAN_COLOR))
             elif s.path == sel and kind.handle == "distance":

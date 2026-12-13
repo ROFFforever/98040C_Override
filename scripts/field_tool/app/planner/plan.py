@@ -16,6 +16,8 @@ class Step:
     params: dict
     is_async: bool = False  #lines style: ->schedule() instead of await()
     note: str = ""          #becomes a // comment on the generated line
+    raw_note: str = ""
+    lead: list = field(default_factory=list)
 
     @property
     def kind(self):
@@ -28,6 +30,10 @@ class Group:
     steps: list
     is_async: bool = False
     note: str = ""
+    raw_note: str = ""
+    tail: str = ""
+    inline: bool = False
+    lead: list = field(default_factory=list)
 
 
 @dataclass
@@ -44,6 +50,8 @@ class Plan:
     extra_includes: str = ""     #comma separated headers for the generated .h
     time_limit: float = 15.0     #15 = match auton, 60 = skills
     helpers: str = ""            #hand-written top-level code in the .cpp (e.g. void wait(int ms){...}), kept as-is
+    preamble: str = ""
+    pose_comments: dict = None
     items: list = field(default_factory=list)  #Step | Group
 
     # ---- addressing: a path is (item index,) or (item index, step index inside a group)

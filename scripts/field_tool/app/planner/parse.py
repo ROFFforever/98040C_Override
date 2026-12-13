@@ -60,6 +60,7 @@ def _split(tokens, mode):
 
     def finish():
         nonlocal cur, newline
+        cur.pop("nl", None)
         cur["raw"] = "".join(cur.pop("toks")).strip()
         cur["code"] = _squash("".join(cur.pop("code")))
         out.append(cur)
@@ -74,9 +75,9 @@ def _split(tokens, mode):
                 continue
             if kind == "cm":
                 if out and not newline and not out[-1]["trail"]:
-                    out[-1]["trail"] = _comment_text(text)
+                    out[-1]["trail"] = text
                 else:
-                    lead.append(_comment_text(text))
+                    lead.append(_dedent(text, prev_ws.rsplit("\n", 1)[-1]))
                 prev_ws = ""
                 continue
             if mode == "list" and text == ",":
@@ -86,17 +87,19 @@ def _split(tokens, mode):
         if kind == "ws":
             cur["toks"].append(text)
             cur["code"].append(" ")
+            cur["nl"] = cur.get("nl", False) or "\n" in text
             continue
         if kind == "cm":
             cur["toks"].append(text)
-            if mode == "list" and depth == 0:
-                cur["trail"] = _comment_text(text)
+            if mode == "list" and depth == 0 and not cur.get("nl") and not cur["trail"]:
+                cur["trail"] = text
             continue
         if mode == "list" and depth == 0 and text == ",":
             finish()
             continue
         cur["toks"].append(text)
         cur["code"].append(text)
+        cur["nl"] = False
         if text in "([{":
             depth += 1
         elif text in ")]}":
@@ -235,14 +238,34 @@ def _code_step(text, note=""):
     return Step("code", {"text": text}, False, note)
 
 
+def _has_comment(raw):
+    return any(k == "cm" for k, _ in _lex(raw))
+
+
 def _element_step(el):
     """One element of a new Sequence({...}) list."""
-    note = "; ".join(el["lead"] + ([el["trail"]] if el["trail"] else []))
-    m = re.fullmatch(r"new WaitCommand\(\s*(\d+)\s*\)", el["code"])
-    if m:
-        return _wait(m.group(1), note)
-    step = _step_from_call(el["code"], note)
-    return step or _code_step(el["code"], note)
+    note = _comment_text(el["trail"]) if el["trail"] else ""
+    step = None
+    raw = el["raw"]
+    if el["trail"] and raw.endswith(el["trail"]):
+        raw = raw[:-len(el["trail"])].rstrip()
+    if _has_comment(raw):
+        step = _code_step(_dedent(raw, el["indent"]), note)
+    if step is None:
+        m = re.fullmatch(r"new WaitCommand\(\s*(\d+)\s*\)", el["code"])
+        if m:
+            step = _wait(m.group(1), note)
+    if step is None:
+        step = _step_from_call(el["code"], note)
+    if step is None:
+        from app.planner import helpers
+        step = helpers.helper_step(el["code"])
+        if step is not None:
+            step.note = note
+    step = step or _code_step(el["code"], note)
+    step.raw_note = el["trail"]
+    step.lead = list(el["lead"])
+    return step
 
 
 def _sequence_elements(raw):
@@ -264,7 +287,7 @@ def _sequence_elements(raw):
     while i < len(inner) and inner[i][0] == "ws" and "\n" not in inner[i][1]:
         i += 1
     if i < len(inner) and inner[i][0] == "cm":  #the group's own note sits after the opening {
-        note = _comment_text(inner[i][1])
+        note = inner[i][1].strip()
         inner = inner[i + 1:]
     return note, _split(inner, "list")
 
@@ -276,14 +299,27 @@ def _group_from(st, inner_code, is_async):
     found = _sequence_elements(st["raw"])
     if found is None:
         return None
-    note, elements = found
-    return Group([_element_step(el) for el in elements if el["code"] or el["lead"]], is_async,
-                 note or st["trail"])
+    raw_note, elements = found
+    if any(not el["code"] for el in elements):
+        return None
+    note = _comment_text(raw_note or st["trail"]) if (raw_note or st["trail"]) else ""
+    group = Group([_element_step(el) for el in elements], is_async, note, raw_note, st["trail"])
+    group.inline = "\n" not in st["raw"] and not _has_comment(st["raw"])
+    return group
 
 
 def _convert(st):
     """One statement -> Step | Group, or None for 'keep as code'."""
-    code, note = st["code"], st["trail"]
+    item = _convert_item(st)
+    if isinstance(item, Step):
+        if _has_comment(st["raw"]):
+            return None
+        item.raw_note = st["trail"]
+    return item
+
+
+def _convert_item(st):
+    code, note = st["code"], (_comment_text(st["trail"]) if st["trail"] else "")
     m = re.fullmatch(r"pros::delay\(\s*(\d+)\s*\);", code)
     if m:
         return _wait(m.group(1), note)
@@ -309,17 +345,36 @@ def _convert_all(statements):
         else:
             items.append(_code_step("\n".join(lines)))
 
-    for st in statements:
+    from app.planner import helpers
+    skip = -1
+    for i, st in enumerate(statements):
+        if i <= skip:
+            continue
         if st["lead"]:
-            add_code([f"// {c}" for c in st["lead"]])
+            add_code(list(st["lead"]))
         if not st["code"]:
+            continue
+        end = helpers.block_end(statements, i)
+        if end is not None:
+            lines = []
+            for k, part in enumerate(statements[i:end + 1]):
+                if k:
+                    lines += list(part["lead"])
+                lines.append(_dedent(part["raw"], part["indent"]) + (f" {part['trail']}" if part["trail"] else ""))
+            items.append(Step("helper", {"text": "\n".join(lines)}, False, ""))
+            skip = end
             continue
         item = _convert(st)
         if item is not None:
             items.append(item)
             continue
         raw = _dedent(st["raw"], st["indent"])
-        add_code([raw + (f" // {st['trail']}" if st["trail"] else "")])
+        line = raw + (f" {st['trail']}" if st["trail"] else "")
+        item = helpers.helper_step(line)
+        if item is not None:
+            items.append(item)
+            continue
+        add_code([line])
     return items
 
 
@@ -347,6 +402,17 @@ def _start_pose(st):
     return None
 
 
+def _pose_comments(st):
+    out = {"if": "", "pose": "", "end": st["trail"]}
+    at, pos = st["raw"].find("setPose"), 0
+    for kind, tok in _lex(st["raw"]):
+        if kind == "cm":
+            slot = "if" if pos < at else "pose"
+            out[slot] = (out[slot] + " " + tok.strip()).strip()
+        pos += len(tok)
+    return out
+
+
 # ---- whole file
 
 def _extra_params(params):
@@ -367,6 +433,18 @@ def parse_plan(name, cpp_text, h_text=""):
     warnings = []
     plan = Plan(name=name, style="sequence" if ret.startswith("Sequence") else "lines", set_pose=False)
     plan.extra_params = _extra_params(params)
+    first, _, rest = cpp_text.partition("\n")
+    pre = ""
+    if PLAN_TAG_RE.search(first):
+        for kind, tok in _lex(rest):
+            if kind not in ("ws", "cm"):
+                break
+            pre += tok
+        pre = pre[:pre.rfind("\n")] if "\n" in pre else ""
+        pre = pre.strip("\n").rstrip(" \t")
+    plan.preamble = pre if helpers.startswith(pre) else ""
+    if plan.preamble:
+        helpers = helpers[len(plan.preamble):].strip("\n")
     plan.helpers = helpers
 
     first = cpp_text.split("\n", 1)[0]
@@ -388,6 +466,7 @@ def parse_plan(name, cpp_text, h_text=""):
         plan.start_x, plan.start_y, plan.start_heading, plan.wall_pose, plan.wall_max_error = _start_pose(statements[pose_at])
         plan.set_pose = True
         pose_stmt = statements.pop(pose_at)
+        plan.pose_comments = _pose_comments(pose_stmt)
         if pose_stmt["lead"]:  #keep the comments that were above it
             statements.insert(pose_at, {"raw": "", "code": "", "lead": pose_stmt["lead"], "trail": "", "indent": ""})
 

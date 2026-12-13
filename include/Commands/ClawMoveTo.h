@@ -15,6 +15,7 @@ class ClawMoveTo : public Command{
     int max_mV;
     int min_mV;
     bool finished=false;
+    bool closing=false;
     double start_time;
 
     public:

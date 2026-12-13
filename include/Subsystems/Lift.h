@@ -9,11 +9,11 @@
 //named lift positions(getAngle() units). Pass these to Lift::moveTo
 namespace LiftPos {
     constexpr double DOWN = 0;
-    constexpr double FIRST_CONE_LOW = -800;
+    constexpr double FIRST_CONE_LOW = -450; //the angle to get first pin in goal
     constexpr double FIRST_CONE_IN = -1200;
     constexpr double FIRST_CONE = -1350;
     constexpr double SECOND_CONE_IN = -2000;
-    constexpr double SECOND_CONE = -1900;
+    constexpr double SECOND_CONE = -1400;
     constexpr double THIRD_CONE = -2500;
     constexpr double FOURTH_CONE = -3200;
     constexpr double FIFTH_CONE = -3950;

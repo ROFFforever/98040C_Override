@@ -1,0 +1,7 @@
+#pragma once
+#include "Subsystems/drivetrain.h"
+#include "Commands/Localization/WallLocalization.h"
+#include "Subsystems/Lift.h"
+#include "Subsystems/Claw.h"
+
+void skills_128(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw* claw);
