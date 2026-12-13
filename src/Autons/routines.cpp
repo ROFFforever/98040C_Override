@@ -1,3 +1,8 @@
+//lift->moveTo(target_deg, exit_range = Units::AUTO (5 deg), max_time = Units::AUTO_TIME (3 s), max_speed = 127, min_speed = 0)
+//max_speed/min_speed are -127..127, converted to mV. Exits within exit_range and under 100 deg/s
+//up moves: lift->moveTo(-1500)
+//down moves: lift->moveTo(-300, Units::AUTO, Units::AUTO_TIME, 80) //capped so the top bar doesn't bounce
+
 #include "Autons/routines.h"
 #include "Commands/WaitCommand.h"
 #include "Commands/InstantCommand.h"

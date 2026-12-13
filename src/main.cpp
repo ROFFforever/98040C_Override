@@ -84,9 +84,10 @@ velocity_feed_forward ff_angular(0.931 *1000,  // kV
 #ifdef HAS_LIFT
 pros::Motor lift_1(21);
 pros::Motor lift_2(5); //mirrored on the other side, so reversed below. Flip to false if it fights lift_1
-//TODO TUNE: placeholder gains. Error is in degrees, output is mV. Add &lift_rotation as the 3rd Lift arg once the rotation sensor is installed
-PID lift_pid(150, 0, 80, 0, 0);
-Lift lift({{&lift_1, false}, {&lift_2, true}}, &lift_pid);
+//TODO TUNE: placeholder gains. Error is in degrees, output is mV. Add &lift_rotation as the 5th Lift arg once the rotation sensor is installed
+PID lift_pid(40, 0, 100, 0, 0);
+Lift lift({{&lift_1, false}, {&lift_2, true}}, &lift_pid,
+	{{-130, 750}, {-780, 1250}, {-1340, 1250}, {-1920, 1625}}, 1750);
 
 pros::Motor claw_oc(17);
 pros::Motor claw_suction(16);
@@ -131,7 +132,7 @@ pros::Controller controller(pros::E_CONTROLLER_MASTER);
 //the claw and lift macros fire each other, so liftTeleop is declared here and defined below
 extern LiftTeleopCommand liftTeleop;
 Command* lift_to_430 = lift.moveTo(-430); //fired by claw button L1
-Command* lift_drop_fast = lift.moveTo(LiftPos::DOWN, Units::AUTO, Units::AUTO_TIME, 55, 0, false); //fired by claw button R1. false = no 3.5V descent cap. 35 = ~3.3V down(127/12V was too fast)
+Command* lift_drop_fast = lift.moveTo(LiftPos::DOWN, Units::AUTO, Units::AUTO_TIME, 55, 0); //fired by claw button R1. 35 = ~3.3V down(127/12V was too fast)
 //claw macros: one button per position
 ClawTeleopCommand clawTeleop(&claw, &controller, {
 	{pros::E_CONTROLLER_DIGITAL_L1, claw.moveTo(ClawPos::CLOSED), true, []{ liftTeleop.trigger(lift_to_430); }, 300}, //true = stays braked once closed so the cone stays in place. Lift starts 300ms after the press
@@ -142,7 +143,7 @@ ClawTeleopCommand clawTeleop(&claw, &controller, {
 Command* claw_open_small = claw.moveBy(30);
 //lift macros: one button per position
 LiftTeleopCommand liftTeleop(&lift, &controller, {
-	{pros::E_CONTROLLER_DIGITAL_A, lift.moveTo(-50, Units::AUTO, Units::AUTO_TIME, 55, 0, false), false},
+	{pros::E_CONTROLLER_DIGITAL_A, lift.moveTo(-50, Units::AUTO, Units::AUTO_TIME, 80, 0), false},
 	//X is the one-shot start routine in opcontrol(run_start_routine), it used to be lift.moveTo(-530)
 	{pros::E_CONTROLLER_DIGITAL_B, lift.moveTo(-550)},
 	{pros::E_CONTROLLER_DIGITAL_Y, lift.moveTo(-250)},
@@ -278,7 +279,7 @@ void initialize() {
 
 	TELEMETRY.setEnabled(Telemetry::Channel::Pose, true);
 	TELEMETRY.setEnabled(Telemetry::Channel::WallLocalization, true);
-	TELEMETRY.setEnabled(Telemetry::Channel::Lift, false);
+	TELEMETRY.setEnabled(Telemetry::Channel::Lift, true);
 	TELEMETRY.setEnabled(Telemetry::Channel::Tuning, false);
 	TELEMETRY.setEnabled(Telemetry::Channel::Debug, true);
 

@@ -1,4 +1,6 @@
 #include "Subsystems/Motors.h"
+#include <cmath>
+#include "pros/error.h"
 #include <algorithm>
 
 
@@ -42,11 +44,16 @@ void Motors::setTemps(){
 }
 
 double Motors::getPosition(){
-    //no separate rotation sensor - read off the first motor only, since two motors'
-    //encoders can disagree (slip/backlash/wiring) and averaging them can mask real error
-    MotorConfig reference = motors[0];
-    double pos = reference.motor->get_position();
-    return reference.reverse ? -pos : pos;
+    double sum = 0;
+    int count = 0;
+    for(MotorConfig motor : motors){
+        double pos = motor.motor->get_position();
+        if(pos == PROS_ERR_F) continue;
+        sum += motor.reverse ? -pos : pos;
+        count++;
+    }
+    if(count > 0) last_position = sum / count;
+    return last_position;
 }
 
 void Motors::setBrakeMode(pros::motor_brake_mode_e_t mode){
@@ -65,4 +72,5 @@ void Motors::resetPosition(double position){
     for(MotorConfig motor : motors){
         motor.motor->set_zero_position(motor.reverse ? -position : position); //getPosition() flips reversed motors back
     }
+    last_position = position;
 }

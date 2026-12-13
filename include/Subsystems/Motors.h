@@ -12,6 +12,7 @@ class Motors : public Subsystem{
     private:
     std::vector<MotorConfig> motors; //first stage intake motor
     std::vector<int> temps;
+    double last_position=0;
 
     //set temps of intake motors.
     void setTemps();
