@@ -91,7 +91,7 @@ Lift lift({{&lift_1, false}, {&lift_2, true}}, &lift_pid,
 
 pros::Motor claw_oc(17);
 pros::Motor claw_suction(16);
-PID claw_pid(25, 0, 0, 0, 0);               // TODO TUNE
+PID claw_pid(60, 0, 150, 0, 0);               // TODO TUNE
 Claw claw({{&claw_oc, false}}, {{&claw_suction, true}}, &claw_pid);
 
 
@@ -168,7 +168,7 @@ WallSensor back_wall_sensor(20, -5.9f, -0.17f,  WallSensor::Side::BACK); //5.627
 //vertOffset=0.75  horizOffset=7.26
 //vertOffset was 6.875; 5.85 from the camera fit on the 10/16 runs (read ~1in long)
 //vert back to CAD (4.265 - 0.625): the run_353 odom fit (+1.83) was wrong by ~1in. Not yet head-on tape tested
-WallSensor left_wall_sensor(14, 1.8f, 3.64f,  WallSensor::Side::LEFT); //4.968 left, 2.814 forward of center (CAD)
+WallSensor left_wall_sensor(14, 1.8f, 4.82f,  WallSensor::Side::LEFT); //4.968 left, 2.814 forward of center (CAD)
 
 // vertOffset=7.30  horizOffset=1.80
 //vert back to CAD: the run_353 odom fit (+1.44) was wrong by ~1in. Not yet head-on tape tested
