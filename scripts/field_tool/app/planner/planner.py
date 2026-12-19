@@ -1,20 +1,24 @@
 """Auton planner state: the open plan, selection, placing steps by clicking, autosave.
 The panel and field overlay only read from here and call these methods - neither edits the plan directly."""
 import math
+import sys
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from app import settings
-from app.planner import codegen, helpers, parse, store
+from app.planner import codegen, helpers, parse, store, undo
 from app.planner.motion import wrap
 from app.planner.parse import ParseError
-from app.planner.plan import Group, Plan, Step, identifier
+from app.planner.plan import Branch, Group, Plan, Step, identifier
 from app.planner.simulate import can_async, simulate_plan
 from app.planner.steps import BY_ID, default_params
 
 STATE_FILE = "planner.json"  #remembers the last open plan
 POLL_MS = 1000               #how often the open plan's .cpp is checked for edits made outside the tool
 POINT_STEP_TYPES = ("move_to_point", "move_to_point_zoned", "drive_to_point", "rotate_to_point")
+EDIT_LABELS = {"set_param": "edit step", "set_item_field": "edit step", "set_plan_field": "plan setting",
+               "add_step": "add step", "delete_selected": "delete step", "duplicate_selected": "duplicate step",
+               "toggle_async": "async", "toggle_group": "sequence", "move_selected": "move step", "drag": "drag"}
 
 
 def snap(v, fine, coarse, use_coarse):
@@ -26,6 +30,7 @@ class Planner(QObject):
     changed = Signal()          #plan contents, sim or selection changed
     plan_switched = Signal()    #a different plan was opened / renamed
     placing_changed = Signal()
+    status = Signal(str)
 
     def __init__(self, profile):
         super().__init__()
@@ -48,6 +53,12 @@ class Planner(QObject):
         self._poll.setInterval(POLL_MS)
         self._poll.timeout.connect(self._check_external)
         self._poll.start()
+        self._tx = None
+        self._merge_key = None
+        self._history = {}
+        self._pin = None
+        self._lost = False
+        self._deps = None
 
     # ---- plans
 
@@ -104,6 +115,7 @@ class Planner(QObject):
         self.save()
 
     def delete_plan(self):
+        self._history.pop(self.plan.name, None)
         store.delete_plan(self.plan.name)
         self.plan, self._dirty, self._disk_text = None, False, None
         self.ensure_plan()
@@ -116,6 +128,8 @@ class Planner(QObject):
         if new_id in store.taken_names():
             return f"There's already a file called {new_id}.cpp."
         old = self.plan.name
+        if old in self._history:
+            self._history[new_id] = self._history.pop(old)
         self.plan.name = new_id
         self._disk_text = None
         self._dirty = True
@@ -127,6 +141,7 @@ class Planner(QObject):
         return None
 
     def _set_plan(self, plan):
+        self._deps = self._deps_sig()
         self.plan = plan
         self.selected = None
         self.placing = None
@@ -146,10 +161,12 @@ class Planner(QObject):
         on_disk = store.read(store.cpp_path(self.plan.name))
         if on_disk is not None and on_disk != self._disk_text:
             self._dirty = False
+            self._lost = True
             self._reload(on_disk)
             return
         try:
             self._disk_text = store.save_plan(self.plan)
+            self._mark_own((store.cpp_path(self.plan.name), store.h_path(self.plan.name)))
             self._dirty = False
             if self.notice.startswith("Couldn't save"):
                 self.notice = ""
@@ -157,12 +174,48 @@ class Planner(QObject):
             self.notice = f"Couldn't save: {e}"
             self.changed.emit()
 
-    def _check_external(self):
-        if self.plan is None or self._dirty:
+    def _deps_sig(self):
+        paths = []
+        for folder, pattern in ((store.cfg.EXPORT_SRC_DIR, "*.cpp"), (store.cfg.EXPORT_INC_DIR, "*.h")):
+            if folder.exists():
+                paths += folder.glob(pattern)
+        sig = {}
+        for p in paths:
+            try:
+                st = p.stat()
+                sig[p] = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                pass
+        return sig
+
+    def _mark_own(self, paths):
+        if self._deps is None:
             return
-        on_disk = store.read(store.cpp_path(self.plan.name))
-        if on_disk is not None and on_disk != self._disk_text:
+        for p in paths:
+            try:
+                st = p.stat()
+                self._deps[p] = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                self._deps.pop(p, None)
+
+    def _check_external(self):
+        if self.plan is None:
+            return
+        sig = self._deps_sig()
+        old, self._deps = self._deps, sig
+        cpp, h = store.cpp_path(self.plan.name), store.h_path(self.plan.name)
+        others = old is not None and {p: v for p, v in old.items() if p != cpp} != {p: v for p, v in sig.items() if p != cpp}
+        if self._dirty:
+            if others:
+                helpers._cache["sig"] = None
+                self._commit(save=False)
+            return
+        on_disk = store.read(cpp)
+        if on_disk is not None and (on_disk != self._disk_text or (others and old.get(h) != sig.get(h))):
             self._reload(on_disk)
+        elif others:
+            helpers._cache["sig"] = None
+            self._commit(save=False)
 
     def _reload(self, text):
         """Re-read the plan from edited .cpp text. Ctrl+Z goes back to what the tool had."""
@@ -187,12 +240,88 @@ class Planner(QObject):
             self._commit(save=False)
 
     def _commit(self, save=True):
+        own = save and self._tx is None
+        if own:
+            self._tx_begin(EDIT_LABELS.get(sys._getframe(1).f_code.co_name, "edit"), self._merge_key)
+        self._merge_key = None
         self.sim = simulate_plan(self.plan, self.profile)
         self.code = codegen.generate(self.plan)
         if save:
             self._dirty = True
             self._save_timer.start()
         self.changed.emit()
+        if own:
+            self._tx_end()
+
+    # ---- undo / redo
+
+    def _hist(self):
+        return self._history.setdefault(self.plan.name, undo.History())
+
+    def _tx_begin(self, label, key=None):
+        if self._tx is not None or self.plan is None:
+            return
+        paths = undo.tracked(self.plan.name)
+        self._lost = False
+        self._tx = {"label": label, "key": key, "paths": paths, "before": undo.snapshot(paths), "sel": self.selected,
+                    "written": set()}
+
+    def _tx_end(self):
+        tx, self._tx = self._tx, None
+        if tx is None or self.plan is None:
+            return
+        self.save()
+        after = undo.snapshot(tx["paths"])
+        own = tx["written"] | ({store.cpp_path(self.plan.name), store.h_path(self.plan.name)} if not self._lost else set())
+        files = {p: (tx["before"].get(p), after[p]) for p in tx["paths"]
+                 if p in own and tx["before"].get(p) != after[p]}
+        if files:
+            self._hist().push(undo.Entry(tx["label"], files, tx["key"], tx["sel"], self.selected))
+
+    def can_undo(self):
+        return self.plan is not None and bool(self._hist().undo)
+
+    def can_redo(self):
+        return self.plan is not None and bool(self._hist().redo)
+
+    def undo(self):
+        return self._step(True)
+
+    def redo(self):
+        return self._step(False)
+
+    def _step(self, back):
+        if self.plan is None or self._tx is not None or self.dragging:
+            return False
+        self.save()
+        hist = self._hist()
+        stack, other = (hist.undo, hist.redo) if back else (hist.redo, hist.undo)
+        word = "undo" if back else "redo"
+        if not stack:
+            self.status.emit(f"Nothing to {word}")
+            return False
+        entry = stack[-1]
+        try:
+            self._mark_own(undo.apply(entry, back))
+        except ValueError as e:
+            self.notice = f"Can't {word} '{entry.label}': {e}. Nothing was changed."
+            self.changed.emit()
+            return False
+        stack.pop()
+        other.append(entry)
+        helpers._cache["sig"] = None
+        text = store.read(store.cpp_path(self.plan.name))
+        if store.cpp_path(self.plan.name) in entry.files and text is not None:
+            self._reload(text)
+        else:
+            self._commit(save=False)
+        if self.notice.startswith(("Can't undo", "Can't redo")):
+            self.notice = ""
+        sel = entry.sel_before if back else entry.sel_after
+        self.selected = sel if sel is not None and self.plan.get(sel) is not None else None
+        self.changed.emit()
+        self.status.emit(f"{'Undid' if back else 'Redid'}: {entry.label}")
+        return True
 
     # ---- selection
 
@@ -303,6 +432,7 @@ class Planner(QObject):
         if step is None or step.params.get(name) == value:
             return
         step.params[name] = value
+        self._merge_key = ("param", self.plan.name, tuple(path), name)
         self._commit()
 
     def set_item_field(self, path, name, value):
@@ -311,12 +441,14 @@ class Planner(QObject):
         if item is None or getattr(item, name) == value:
             return
         setattr(item, name, value)
+        self._merge_key = ("item", self.plan.name, tuple(path), name)
         self._commit()
 
     def set_plan_field(self, name, value):
         if getattr(self.plan, name) == value:
             return
         setattr(self.plan, name, value)
+        self._merge_key = ("plan", self.plan.name, name)
         self._commit()
 
     def delete_selected(self):
@@ -326,7 +458,7 @@ class Planner(QObject):
         if len(sel) == 2:
             group = self.plan.items[sel[0]]
             del group.steps[sel[1]]
-            if not group.steps:
+            if not group.steps and not isinstance(group, Branch):
                 del self.plan.items[sel[0]]
                 self.selected = (sel[0] - 1,) if sel[0] > 0 else None
             else:
@@ -354,6 +486,8 @@ class Planner(QObject):
 
     def toggle_async(self):
         item = self.plan.get(self.selected)
+        if isinstance(item, Branch) or (self.selected and isinstance(self.plan.get(self.selected[:1]), Branch)):
+            return
         if item is None or (isinstance(item, Step) and (len(self.selected) == 2 or not can_async(item))):
             return  #steps inside a sequence can't be async on their own, waits/code can't be at all
         self.set_item_field(self.selected, "is_async", not item.is_async)
@@ -362,7 +496,7 @@ class Planner(QObject):
         """Top-level step -> wrapped in a new Sequence. Step in a sequence, or a sequence -> sequence dissolved."""
         sel = self.selected
         item = self.plan.get(sel)
-        if item is None:
+        if item is None or isinstance(self.plan.items[sel[0]], Branch):
             return
         if len(sel) == 2 or isinstance(item, Group):
             group = self.plan.items[sel[0]]
@@ -392,7 +526,7 @@ class Planner(QObject):
                 at = sel[0] + (1 if direction > 0 else 0)
                 items.insert(at, item)
                 self.selected = (at,)
-                if not group.steps:
+                if not group.steps and not isinstance(group, Branch):
                     items.remove(group)
                     self.selected = (items.index(item),)
         else:
@@ -418,13 +552,54 @@ class Planner(QObject):
     # ---- dragging handles on the field
 
     def begin_drag(self, key):
+        self._pin = None
+        if key[0] == "helper_point" and self._deps is not None and self._deps_sig() != self._deps:
+            self._check_external()
+            self.notice = "The helper code changed on disk, so the view was refreshed first. Drag the point again."
+            self.dragging = True
+            self._pin = "stale"
+            self.changed.emit()
+            return
+        if self.notice.startswith(("The helper code changed on disk", "Can't move that point")):
+            self.notice = ""
+        self._tx_begin("drag")
         self.dragging = True
+        if key[0] == "helper_point":
+            step = self.plan.get(key[1])
+            if step is not None and step.type == "helper":
+                self._pin = helpers.pin_point(step.params["text"], key[2])
         if key[0] in ("point", "distance", "angle", "helper_point"):
             self.select(key[1])
         self.changed.emit()  #outlines switch to the dragged step
 
+    def _drag_pinned(self, x, y):
+        pin = self._pin
+        prev = pin["expected"]
+        data, outside, err = helpers.move_pinned(pin, x, y)
+        if err:
+            self._pin = "stale"
+            self._check_external()
+            self.notice = f"Can't move that point: {err}. Nothing was written."
+            self.changed.emit()
+            return
+        self._mark_own((pin["path"],))
+        tx = self._tx
+        if tx is not None:
+            path = pin["path"]
+            if outside and path in tx["before"]:
+                try:
+                    tx["before"][path] = undo.rebase(data, prev, tx["before"][path])
+                except ValueError:
+                    tx["before"][path] = data
+            tx["written"].add(path)
+        if self.notice.startswith("Can't move that point"):
+            self.notice = ""
+        self._commit(save=False)
+
     def end_drag(self):
         self.dragging = False
+        self._pin = None
+        self._tx_end()
         self.changed.emit()
 
     def drag(self, key, x, y, use_coarse):
@@ -442,13 +617,16 @@ class Planner(QObject):
             if step is None or step.type != "helper":
                 return
             sx, sy = snap(x, 0.1, 1.0, use_coarse), snap(y, 0.1, 1.0, use_coarse)
-            if helpers.is_block(step.params["text"]):
-                text = helpers.move_point_text(step.params["text"], key[2], sx, sy)
-                if text is not None and text != step.params["text"]:
-                    step.params["text"] = text
-                    self._commit()
+            if self._pin == "stale":
                 return
-            helpers.move_point(step.params["text"], key[2], sx, sy)
+            if self._pin is not None:
+                self._drag_pinned(sx, sy)
+                return
+            text = helpers.drag_point(step.params["text"], key[2], sx, sy)
+            if text is not None and text != step.params["text"]:
+                step.params["text"] = text
+                self._commit()
+                return
             self._commit(save=False)
             return
         else:

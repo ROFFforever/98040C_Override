@@ -33,7 +33,7 @@ Pose brake_point(drivetrain* chassis, double x, double y, double slow_dist){
     return Pose(start.x + (x - start.x) * f, start.y + (y - start.y) * f);
 }
 
-void seed_y_from_wall(drivetrain* chassis, WallLocalization* wallLoc){
+void seed_y_from_wall(drivetrain* chassis, WallLocalization* wallLoc, double max_err){
     Pose p = chassis->gpos();
     float theta = radToDeg(p.theta);
     float dev = std::fabs(std::remainder(theta, 90.0f));
@@ -41,7 +41,7 @@ void seed_y_from_wall(drivetrain* chassis, WallLocalization* wallLoc){
     double dist_y = wallLoc->get_dist_from_wall(wallLoc->get_side_facing_front(theta) - 2, theta);
     if(dist_y == 9999 || dist_y == PROS_ERR) return;
     double seed_y = -(70 - dist_y);
-    if(std::fabs(seed_y - p.y) <= 3.5) chassis->setPose(p.x, seed_y);
+    if(std::fabs(seed_y - p.y) <= max_err) chassis->setPose(p.x, seed_y);
 }
 
 void seed_x_from_wall(drivetrain* chassis, WallLocalization* wallLoc, double max_err){
@@ -76,12 +76,15 @@ void grab_cone(Lift* lift, Claw* claw){
 Sequence* flip_toggle(drivetrain* chassis, Lift* lift, Claw* claw){
     return new Sequence({
         //leave actual toggle stuff for later
-        new InstantCommand([claw]{ claw->spinSuction(10000); }), //suction should also be on
+        new InstantCommand([claw]{ claw->spinSuction(8000); }), //suction should also be on
+        claw->moveTo(-60),
+           lift->moveTo(-550),
+        lift->moveTo(-250),
+        new InstantCommand([chassis]{ chassis->set(-3000); }),
         new Parallel({
             chassis->moveForward(5, false, 110, 0.9, 0.6, 0.5), //we want to save time and optimize, so higher settle range
             new Sequence({
                 new WaitCommand(200), //wait for bot to move a little first
-
                 //lift should brake after this, we don't want it drooping back down
                 lift->moveTo(-450) //this should be done autonomously in line with moving forward
 
@@ -96,11 +99,11 @@ void go_to_first_goal(drivetrain* chassis, Lift* lift, Claw* claw){
 
     //go to the first goal
     //coords also have to be tuned, its a pain in the butt to tuning, still tuning right now
-    Command* to_goal = chassis->moveToPoint(-51.3,-16.8, 0, false, Speed::NORMAL, 1.3); //set a pretty short max timeout, so that if it never compoletely reaches goal point, it just exits
+    Command* to_goal = chassis->moveToPoint(-50.5,-17.8, 0, false, Speed::NORMAL, 1.3); //set a pretty short max timeout, so that if it never compoletely reaches goal point, it just exits
     to_goal->schedule();
     
     //wait until we're in goal and then cancel the movement
-    while(to_goal->scheduled() && chassis->gpos().y > -16.6) wait(10);
+    while(to_goal->scheduled() && chassis->gpos().y > -18.1) wait(10);
     if(to_goal->scheduled()) to_goal->cancel();
     while(to_goal->scheduled()) wait(10);
 
@@ -110,11 +113,13 @@ void go_to_first_goal(drivetrain* chassis, Lift* lift, Claw* claw){
 
     //TODO TEMPORARILY COMMENT IT OUT, CLAW IS KINDA BROKEN  RIGHT NOW
     //-150 is the down position being used so far, subject to change tho
-    // (lift->moveTo(-50, Units::AUTO, 0.5))->schedule(); // bring lift down into goal hole, 0.8s max
-    // wait(250);
-    // claw->spinSuction(0); //stop the suction
-    // claw_full_open(claw);
-    // chassis->set(0); // stop pushing back
+    (lift->moveTo(-50, Units::AUTO, 0.5))->schedule(); // bring lift down into goal hole, 0.8s max
+    wait(250);
+    claw->spinSuction(0); //stop the suction
+    claw->spin(9000); //open wide 
+    wait(150);
+    claw->spin(0); //open wide 
+    chassis->set(0); // stop pushing back
 }
 
 void go_to_first_cone(drivetrain* chassis, Lift* lift, Claw* claw){
@@ -136,12 +141,13 @@ void go_to_first_cone(drivetrain* chassis, Lift* lift, Claw* claw){
     grab_cone(lift, claw);
 }
 
-void go_to_first_goal_after_first_cone(drivetrain* chassis, Lift* lift, Claw* claw){
+void go_to_first_goal_after_first_cone(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw* claw){
     Command* lift_up = lift->moveTo(-800); //probably where the first cone position is
 
-    await(chassis->rotate_to_point(-40.9, -22.8, 0, false, Units::AUTO_TIME, Units::AUTO, 90)); //wait til we turn first so that the lift doesn't screw up turning
+    await(chassis->rotate_to_point(-42, -22.5, 0, false, Units::AUTO_TIME, Units::AUTO, 90)); //wait til we turn first so that the lift doesn't screw up turning
+    seed_y_from_wall(chassis, wallLoc, 5);
     lift_up->schedule();
-    Command* to_goal = chassis->moveToPoint(-41.8, -21.4, 0, false, Speed::NORMAL, 1.2, Units::AUTO, 0);
+    Command* to_goal = chassis->moveToPoint(-42, -22.5, 0, false, Speed::NORMAL, 1.2, Units::AUTO, 0);
     to_goal->schedule();
     while(to_goal->scheduled() && chassis->gpos().x > -41.4) wait(10);
     if(to_goal->scheduled()) to_goal->cancel();
@@ -200,40 +206,30 @@ void go_to_third_cone(drivetrain* chassis, Lift* lift, Claw* claw){
     // claw_full_open(claw); //open so we can get new cone
     // while(back_up->scheduled()) wait(20);
 
+    lift->moveTo(0, Units::AUTO, Units::AUTO_TIME, 80)->schedule();
     await(chassis->moveToPoint(-47.3, -34.8, 0, true)); //THIS IS BACKWARDS
-    await(chassis->rotate(140)); //try turn to point next: -70.15 -24.15
-    //(new ClawMoveTo(claw, -45, Units::AUTO, Units::AUTO_TIME, 127, 0, false, true))->schedule(); //use PID
+    await(chassis->rotate(140));
     claw->spin(-1500); //just close the claw with raw V
-    claw->spinSuction(0); //having it push out raises the chance that the right cone gets pushed away, so moved from -12k --> 0
+    claw->spinSuction(0);
 
-    //These two coordinates are REALLY important. they need the most tuning, they determine if I hit the pins and
-    // knock them over, whether I set up future positions for sucess etc.
-    Pose cone3 = brake_point(chassis, -59.5, -29.5, 4.2);
-    await(chassis->moveToPoint(cone3.x, cone3.y, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 10, 15));
-    await(chassis->moveToPoint(-59.5, -29.5, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 15, 0, 10));
-    //Changed these two coords probably 9+ times, it was -59 -29.5 before
-    //last pretty good working coords
+    await(chassis->moveToPointZoned(-61.1, -27.5, 0, 4.2, 10, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 6, 0, 15));
 
-    claw->spin(0); //TEST: try without V so it opens up with small resistance
-    //keeping it in for now because doesn't seem to hurt, also theoretically makes sense to have
-    Command* swing = chassis->swing(170, DriveSide::LEFT, false, 55,0,0,0.6);
+    claw->spin(0);
+    Command* swing = chassis->swing(-164, DriveSide::LEFT, false, 55, 0, 0, 0.6);
     swing->schedule();
     wait(150);
-    claw->spinSuction(12000);//TEST WHETHER SUCKING IN AFTER SWINGING WORKS BETTER
+    claw->spinSuction(12000);
     claw->spin(1000); //"open up" the claw slighlty to push undesired cones out of the way
     while(swing->scheduled()) wait(10);
-    wait(200); //wait to suck it in
-    lift->moveTo(CONE_CARRY_HEIGHT)->schedule();
+    wait(200);
+    claw->spin(-CONE_GRIP_MV); //close while lifting up
+    await(lift->moveTo(CONE_CARRY_HEIGHT-175)); //lift this extra high so that it clears everything
 
-        claw->spin(-CONE_GRIP_MV); //close back up once we have thing partially in, TEST IF IT EVEN HELPS
-        //resolved, I think it helps
-    
     //ok we got the tricky cone somewhat in the mouth of the claw now, we just need to 
     //back up slowly so that we can get out of the way and not lose the cone etc.
 
     //split this into first a rotate, then another movetopoint. the rotate is really fast right now, so the seperate rotate
     //should be max speed 20. 
-    await(chassis->rotate_to_point(-60, -32.89, 0, true, Units::AUTO_TIME, Units::AUTO, 20));
     await(chassis->moveToPoint(-60, -32.89, 0, true, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 25)); //lets see if this reliably extracts the cone
 
 }
@@ -275,7 +271,7 @@ void go_to_matchloader(drivetrain* chassis, WallLocalization* wallLoc, Lift* lif
     seed_x_from_wall(chassis, wallLoc);
 
     //leave this async so that we can open claw and do other stuff, COORDS STILL NEED TUNING
-    Command* to_loader = chassis->moveToPoint(-59, -57.5);
+    Command* to_loader = chassis->moveToPoint(-59.6, -58.8);
     claw->spinSuction(8000);
     to_loader->schedule(); //go to matchloader to pick up that juicy cone
     claw_full_open(claw);
@@ -293,7 +289,6 @@ void go_to_first_goal_after_matchloader(drivetrain* chassis, Lift* lift, Claw* c
     await(chassis->rotate_to_point(-48, -24.1));
     Command* height = lift->moveTo(up_height);
     height->schedule();
-    wait(600);
     await(chassis->moveToPoint(-47.2, -31.5, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 25));
     chassis->set(1000);
     while(height->scheduled()) wait(10);
@@ -312,7 +307,7 @@ void go_to_first_goal_after_matchloader(drivetrain* chassis, Lift* lift, Claw* c
 }
 
 void go_to_second_goal_and_score(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw* claw, double up_height, double release_height){
-    await(chassis->moveToPointZoned(-46, -58, 0, 2, 20, 0, true, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 6));
+    await(chassis->moveToPointZoned(-46, -58.5, 0, 2, 20, 0, true, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 6));
     await(chassis->rotate_to_point(-24, -48));
     Command* height = lift->moveTo(up_height);
     height->schedule();
@@ -389,8 +384,10 @@ void go_to_third_cone_mirrored(drivetrain* chassis, Lift* lift, Claw* claw){
 }
 
 void flip_toggle_second_side(drivetrain* chassis, Lift* lift, Claw* claw){
-    await(chassis->moveToPoint(6, -49.40));
+    await(chassis->moveToPoint(4.1, -58.2));
+    (lift->moveTo(-200, Units::AUTO, Units::AUTO_TIME, 80))->schedule();
     await(chassis->rotate(90));
+    
         await(chassis->moveToPoint(chassis->gpos().x, -62, 1, true, Speed::NORMAL, 1));
         chassis->set(-2500);
     await(lift->moveTo(-200, Units::AUTO, Units::AUTO_TIME, 80));

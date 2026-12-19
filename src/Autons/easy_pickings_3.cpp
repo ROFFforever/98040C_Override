@@ -12,8 +12,8 @@ static void wait(int millis){ // static: private to this file, so other autons c
 }
 
 void easy_pickings_3(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lift* lift){
-    if(!wallLoc->set_initial_pose(0, WallLocalization::Quadrant::NegXNegY, 2.5, -61, -5)){ //seed pose from the wall sensors
-        chassis->setPose(-61, -5, degToRad(0)); //sensors missed, use the nominal start pose
+    if(!wallLoc->set_initial_pose(0, WallLocalization::Quadrant::NegXNegY, 2.5, -61.25, -4.25)){ //seed pose from the wall sensors
+        chassis->setPose(-61.25, -4.25, degToRad(0)); //sensors missed, use the nominal start pose
     }
     // ===================== SETUP: start pose, claw, flip the toggle =====================
     // seed the pose from the wall sensors, fall back to the nominal start pose if they missed

@@ -74,6 +74,8 @@ BINDS = [
     Bind("step_duplicate", "Duplicate step", "Ctrl+D", "Planner"),
     Bind("step_async", "Toggle async (->schedule)", "Shift+A", "Planner"),
     Bind("group", "Wrap in Sequence / unwrap", "Ctrl+G", "Planner"),
+    Bind("undo", "Undo planner edit (also Ctrl+Z on a Mac)", "Ctrl+Z", "Planner"),
+    Bind("redo", "Redo planner edit (also Ctrl+Y)", "Ctrl+Shift+Z", "Planner"),
     Bind("new_plan", "New plan", "Ctrl+N", "Planner"),
     Bind("dup_plan", "Copy plan", "", "Planner"),
     Bind("delete_plan", "Delete plan", "", "Planner"),
@@ -81,6 +83,7 @@ BINDS = [
     Bind("export", "Export to src/Autons", "Ctrl+E", "Planner"),
 ]
 BY_ID = {b.id: b for b in BINDS}
+EXTRA_KEYS = {"undo": ("Meta+Z",), "redo": ("Ctrl+Y", "Meta+Y", "Meta+Shift+Z")}
 
 #not rebindable, just listed in the menu so everything is in one place
 MOUSE_CONTROLS = [

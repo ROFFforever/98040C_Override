@@ -4,7 +4,7 @@ Recognised: setPose / the wall-sensor start, chassis->moveToPoint(...) etc. (awa
 pros::delay, new Sequence({...}) groups, and `// note` comments on a step's line."""
 import re
 
-from app.planner.plan import Group, Plan, Step
+from app.planner.plan import Branch, Group, Plan, Step
 from app.planner.steps import BY_ID, STEP_TYPES
 
 BY_CALL = {s.call: s for s in STEP_TYPES if s.call}
@@ -347,6 +347,7 @@ def _convert_all(statements):
 
     from app.planner import helpers
     skip = -1
+    flags = {}
     for i, st in enumerate(statements):
         if i <= skip:
             continue
@@ -354,6 +355,28 @@ def _convert_all(statements):
             add_code(list(st["lead"]))
         if not st["code"]:
             continue
+        m = helpers._FLAG.fullmatch(st["code"])
+        if m:
+            flags[m.group(1)] = m.group(2) == "true"
+        if st["code"].startswith("if"):
+            found = helpers.branch(st["raw"])
+            if found is not None and helpers.eval_cond(found[0], flags) is not None:
+                text = _dedent(st["raw"], st["indent"]) + (f" {st['trail']}" if st["trail"] else "")
+                parts = helpers.branch_parts(text)
+                if parts is None:
+                    items.append(Step("helper", {"text": text}, False, ""))
+                    continue
+                cond, head, segs, end = parts
+                kids = []
+                for pre, seg in segs:
+                    flow = helpers._block_steps(seg)
+                    kind = "helper" if flow and (helpers.call_name(seg) or any(
+                        s.kind.drivetrain or s.type == "helper_time" for s in flow)) else "code"
+                    kid = Step(kind, {"text": seg}, False, "")
+                    kid.pre = pre
+                    kids.append(kid)
+                items.append(Branch(kids, cond=cond, head=head, end=end))
+                continue
         end = helpers.block_end(statements, i)
         if end is not None:
             lines = []

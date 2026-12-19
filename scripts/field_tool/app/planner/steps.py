@@ -236,8 +236,12 @@ def _sim_wait(pose, p, profile):
 
 
 def _sim_code(pose, p, profile):
+    from app.planner import helpers
     m = Motion(pose)
-    m.notes.append("custom code - not simulated")
+    text = p.get("text", "")
+    if helpers.moves_robot(text):
+        why = helpers.why_not(text)
+        m.notes.append("can't draw this drive code" + (f": {why}" if why else ""))
     return m
 
 

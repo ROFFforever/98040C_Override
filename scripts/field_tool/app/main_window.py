@@ -2,13 +2,14 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence, QPixmap
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDockWidget, QDoubleSpinBox, QFileDialog, QLabel,
-                               QMainWindow, QMessageBox, QSlider, QToolBar, QToolButton)
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QDialog, QDockWidget, QDoubleSpinBox,
+                               QFileDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QSlider,
+                               QTextEdit, QToolBar, QToolButton)
 
 from app import field_config as cfg
 from app import settings
 from app.field_view import FieldView
-from app.keybinds import BY_ID, KeybindDialog, Keybinds
+from app.keybinds import BY_ID, EXTRA_KEYS, KeybindDialog, Keybinds
 from app.planner.plan import identifier
 from app.planner.plan_overlay import PlanOverlay
 from app.planner.plan_panel import PlanPanel
@@ -44,6 +45,7 @@ class MainWindow(QMainWindow):
         self.plan_overlay = PlanOverlay(self.view, self.planner, self.profiles.active())
         self.planner.placing_changed.connect(self._on_placing_changed)
         self.planner.changed.connect(self._refresh_plan_trace)
+        self.planner.status.connect(lambda text: self.statusBar().showMessage(text, 3000))
         self.view.field_clicked.connect(self._on_field_click)
         #where plan t = 0 sits on the run's clock. Auto = line up the plan's first motion with the run's
         self._plan_offset = 0.0
@@ -145,6 +147,8 @@ class MainWindow(QMainWindow):
         add("step_duplicate", pl.duplicate_selected)
         add("step_async", pl.toggle_async)
         add("group", pl.toggle_group)
+        add("undo", lambda: self._undo(True), text="↶ Undo")
+        add("redo", lambda: self._undo(False), text="↷ Redo")
         add("new_plan", lambda: pl.new_plan())
         add("dup_plan", pl.duplicate_plan)
         add("delete_plan", self._delete_plan)
@@ -152,9 +156,18 @@ class MainWindow(QMainWindow):
         add("export", self._export_plan)
         self._planner_actions = [self.actions[b] for b in planner_binds + [
             "jump_plan", "align_plan", "add_run_point", "step_prev", "step_next", "step_up", "step_down", "step_delete", "step_duplicate",
-            "step_async", "group", "new_plan", "dup_plan", "delete_plan", "copy_code", "export"]]
+            "step_async", "group", "undo", "redo", "new_plan", "dup_plan", "delete_plan", "copy_code", "export"]]
         for action in self._planner_actions:
             action.setEnabled(False)
+
+    def _undo(self, back):
+        w = QApplication.focusWidget()
+        if isinstance(w, QAbstractSpinBox):
+            w = w.findChild(QLineEdit)
+        if isinstance(w, (QLineEdit, QPlainTextEdit, QTextEdit)) and not w.isReadOnly():
+            w.undo() if back else w.redo()
+            return
+        self.planner.undo() if back else self.planner.redo()
 
     def _rotate_view(self):
         self._set_view_rotation(self.view._rotation + 90)
@@ -167,7 +180,8 @@ class MainWindow(QMainWindow):
     def _apply_keybinds(self):
         for bind_id, action in self.actions.items():
             key = self.keybinds.key(bind_id)
-            action.setShortcut(QKeySequence(key))
+            extra = [QKeySequence(k) for k in EXTRA_KEYS.get(bind_id, ()) if key == BY_ID[bind_id].default]
+            action.setShortcuts([QKeySequence(key)] + extra)
             label = BY_ID[bind_id].label
             action.setToolTip(f"{label} ({QKeySequence(key).toString(QKeySequence.NativeText)})" if key else label)
 

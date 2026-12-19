@@ -27,6 +27,7 @@
 #include "Commands/LiftMoveTo.h"
 #include "Commands/Tuning/RawTurn.h"
 #include "Commands/WaitCommand.h"
+#include "Commands/InstantCommand.h"
 #include "Autons/SoloAWP.h"
 #include "Autons/OdomAccuracyTest.h"
 #include "Autons/RedHard.h"
@@ -133,24 +134,37 @@ pros::Controller controller(pros::E_CONTROLLER_MASTER);
 extern LiftTeleopCommand liftTeleop;
 Command* lift_to_430 = lift.moveTo(-430); //fired by claw button L1
 Command* lift_drop_fast = lift.moveTo(LiftPos::DOWN, Units::AUTO, Units::AUTO_TIME, 55, 0); //fired by claw button R1. 35 = ~3.3V down(127/12V was too fast)
+class WaitForLiftAngle : public Command {
+	Timer timer{800};
+	double release_angle = 0;
+public:
+	void initialize() override {
+		timer.reset();
+		double a = lift.getAngle();
+		if(a < -2300) release_angle = -1960;
+		else if(a < -1500) release_angle = -1710;
+		else if(a < -400) release_angle = -650;
+		else release_angle = 1e9;
+	}
+	bool isFinished() override { return lift.getAngle() >= release_angle || timer.isDone(); }
+};
 //claw macros: one button per position
 ClawTeleopCommand clawTeleop(&claw, &controller, {
 	{pros::E_CONTROLLER_DIGITAL_L1, claw.moveTo(ClawPos::CLOSED), true, []{ liftTeleop.trigger(lift_to_430); }, 300}, //true = stays braked once closed so the cone stays in place. Lift starts 300ms after the press
 	{pros::E_CONTROLLER_DIGITAL_L2, claw.moveTo(ClawPos::OPEN)},
-	{pros::E_CONTROLLER_DIGITAL_R1, new Sequence({new WaitCommand(370), claw.moveTo(ClawPos::OPEN)}), false, []{ liftTeleop.trigger(lift_drop_fast, false); }}, //score: lift starts dropping all the way down on the press, claw opens 100ms later. Lift coasts at the bottom like A
-}, 50); //suction spins at 50% while closed(L1), stops on open(L2)
+	{pros::E_CONTROLLER_DIGITAL_R1, nullptr, false, nullptr, 0, true},
+	{pros::E_CONTROLLER_DIGITAL_RIGHT, new Sequence({new WaitForLiftAngle(), claw.moveTo(ClawPos::OPEN)}), false, []{ liftTeleop.trigger(lift_drop_fast, false); }},
+}, 50);
 //used by lift button B once its move finishes: opens the claw 30 degrees past wherever it currently is(positive = opens)
 Command* claw_open_small = claw.moveBy(30);
 //lift macros: one button per position
 LiftTeleopCommand liftTeleop(&lift, &controller, {
-	{pros::E_CONTROLLER_DIGITAL_A, lift.moveTo(-50, Units::AUTO, Units::AUTO_TIME, 80, 0), false},
+	{pros::E_CONTROLLER_DIGITAL_A, lift.moveTo(70, Units::AUTO, Units::AUTO_TIME, 80, 0), false},
 	//X is the one-shot start routine in opcontrol(run_start_routine), it used to be lift.moveTo(-530)
-	{pros::E_CONTROLLER_DIGITAL_B, lift.moveTo(-550)},
-	{pros::E_CONTROLLER_DIGITAL_Y, lift.moveTo(-250)},
-	{pros::E_CONTROLLER_DIGITAL_RIGHT, lift.moveTo(-1100)},
-	{pros::E_CONTROLLER_DIGITAL_DOWN, lift.moveTo(LiftPos::SECOND_CONE)},
-	{pros::E_CONTROLLER_DIGITAL_LEFT, lift.moveTo(-360)},
-	{pros::E_CONTROLLER_DIGITAL_UP, lift.moveTo(LiftPos::FIFTH_CONE)},
+	{pros::E_CONTROLLER_DIGITAL_B, lift.moveTo(-1202)},
+	{pros::E_CONTROLLER_DIGITAL_Y, lift.moveTo(-1898)},
+	{pros::E_CONTROLLER_DIGITAL_UP, lift.moveTo(-2750)},
+	{pros::E_CONTROLLER_DIGITAL_DOWN, lift.moveTo(-200, Units::AUTO, Units::AUTO_TIME, 80)},
 });
 #endif
 #ifdef ROBOT_MAIN
@@ -177,7 +191,7 @@ WallSensor front_wall_sensor(15, -5.3f, 1.10f,  WallSensor::Side::FRONT); //6.07
 
 //vertOffset was 6.50; 5.80 from the camera fit on the 10/16 runs (read ~0.7in long)
 //vert from a head-on tape test (run_357): center tape-measured 35.875in from the -Y wall, raw 31.58 -> vert 4.30
-WallSensor right_wall_sensor(19, -1.1f, 4.30f,  WallSensor::Side::RIGHT); //4.916 right, 2.184 forward of center (CAD)
+WallSensor right_wall_sensor(18, -1.1f, 4.30f,  WallSensor::Side::RIGHT); //4.916 right, 2.184 forward of center (CAD)
 
 
 drivetrain chassis(&leftMotors, &rightMotors, &imu, Units::WHEEL_325, 333, &vert, &horiz, &angular_pid, &ff_lateral, &ff_angular, &residual_lateral_PID); // 450 = wheel's actual output rpm after gearing //720 measured: motor distance matched the vert pod on a push test + kAV trial 1 (60:36 on 200rpm math gives 333 but reads ~2.1x short)

@@ -37,6 +37,15 @@ class Group:
 
 
 @dataclass
+class Branch(Group):
+    """A top-level if(flag){ ... } in a lines-style auton. head / end are the code around its steps, kept byte for
+    byte; each step carries `pre`, the whitespace in front of it."""
+    cond: str = ""
+    head: str = ""
+    end: str = ""
+
+
+@dataclass
 class Plan:
     name: str = "new_auton"
     style: str = "lines"

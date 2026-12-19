@@ -7,9 +7,10 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from app.planner.codegen import export_paths
-from app.planner.plan import Group
+from app.planner import helpers
+from app.planner.plan import Branch, Group
 from app.planner.store import list_plans
-from app.planner.simulate import can_async
+from app.planner.simulate import can_async, problems
 from app.planner.steps import STEP_TYPES, num
 
 STYLE_LABELS = {"lines": "Lines: await() / ->schedule()", "sequence": "Sequence: return new Sequence({...})"}
@@ -158,6 +159,13 @@ class PlanPanel(QWidget):
             self.settings_toggle.setText("Function")
             return
         style = "Lines" if plan.style == "lines" else "Sequence"
+        live = getattr(self.planner.sim, "live_start", None)
+        if live is not None:
+            (x, y, h), why = live
+            self.settings_toggle.setText(f"Function: {plan.name} · {style} · start ({num(x)}, {num(y)}, {num(h)}°) "
+                                         f"from {why or 'the code'} · plan start ({num(plan.start_x)}, "
+                                         f"{num(plan.start_y)}, {num(plan.start_heading)}°) unused")
+            return
         self.settings_toggle.setText(f"Function: {plan.name} · {style} · start ({num(plan.start_x)}, "
                                      f"{num(plan.start_y)}, {num(plan.start_heading)}°)")
 
@@ -268,13 +276,17 @@ class PlanPanel(QWidget):
         header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
         header.setStretchLastSection(False)
         self.tree.itemSelectionChanged.connect(self._on_tree_select)
+        self._branch_open = {}
+        self.tree.itemExpanded.connect(lambda it: self._remember_branch(it, True))
+        self.tree.itemCollapsed.connect(lambda it: self._remember_branch(it, False))
         return self.tree
 
     def _build_list_buttons(self):
         row = QHBoxLayout()
         row.setSpacing(2)
         for bind_id, text in (("step_up", "↑"), ("step_down", "↓"), ("step_duplicate", "Dup"),
-                              ("step_delete", "Del"), ("step_async", "Async"), ("group", "Sequence")):
+                              ("step_delete", "Del"), ("step_async", "Async"), ("group", "Sequence"),
+                              ("undo", "↶ Undo"), ("redo", "↷ Redo")):
             row.addWidget(_tool(self.actions[bind_id], text))
         row.addStretch(1)
         return row
@@ -366,7 +378,7 @@ class PlanPanel(QWidget):
         warn += [ln for ln in planner.notice.splitlines() if ln.strip()]
         sel_sim = sim.by_path.get(planner.selected)
         if sel_sim is not None:
-            warn += [f"step {sel_sim.number}: {n}" for n in sel_sim.notes if "past the wall" not in n]
+            warn += [f"step {sel_sim.number}: {n}" for n in problems(sel_sim.notes) if "past the wall" not in n]
         self.warn_label.setText("\n".join("⚠ " + w for w in warn))
         self.warn_label.setVisible(bool(warn))
         over = sim.total > plan.time_limit
@@ -396,14 +408,27 @@ class PlanPanel(QWidget):
             if step.note.strip():
                 flags.append(f"// {step.note.strip()}")
             text = step.kind.describe(step.params) + ("   " + "  ".join(flags) if flags else "")
-            row = QTreeWidgetItem([str(s.number), text, f"{s.t0:.1f}"])
+            row = QTreeWidgetItem([str(s.number) if s.number else "", text, "" if s.skipped else f"{s.t0:.1f}"])
             row.setData(0, Qt.UserRole, path)
             row.setToolTip(1, f"{step.kind.label}: ≈{s.duration:.2f} s, starts ≈{s.t0:.2f} s"
                            + "".join(f"\n• {n}" for n in s.notes))
-            if s.notes:  #hover for the notes
+            if s.skipped:
+                row.setForeground(1, QColor("#808080"))
+                row.setText(1, f"{text}   ({s.skipped})")
+                row.setToolTip(1, f"{step.kind.label}: {s.skipped}, not drawn")
+            elif problems(s.notes):
                 row.setForeground(1, QColor("#c05a00"))
                 row.setText(1, "⚠ " + text)
             parent.addChild(row) if parent is not None else self.tree.addTopLevelItem(row)
+            if not s.skipped:
+                for n, (t0, t1, x, y, h, what) in enumerate(s.marks, 1):
+                    sub = QTreeWidgetItem([f"{s.number}.{n}", f"{what}   → ({x:.1f}, {y:.1f}, {h % 360:.0f}°)",
+                                           f"{t0:.1f}"])
+                    sub.setData(0, Qt.UserRole, path)
+                    sub.setToolTip(1, f"≈{t1 - t0:.2f} s, starts ≈{t0:.2f} s, ends at ({x:.1f}, {y:.1f}, {h % 360:.0f}°)")
+                    sub.setForeground(1, QColor("#8fb8c8"))
+                    row.addChild(sub)
+                row.setExpanded(True)
             return row
 
         for i, item in enumerate(plan.items):
@@ -413,6 +438,10 @@ class PlanPanel(QWidget):
                     label += "   ⇉ async"
                 if item.note.strip():
                     label += f"   // {item.note.strip()}"
+                if isinstance(item, Branch):
+                    value = helpers.eval_cond(item.cond, helpers._ctx["flags"])
+                    label = f"if({item.cond})   " + ("runs" if value else
+                                                     f"not run, {len(item.steps)} grey steps hidden (click ▸ to show)")
                 t0 = next((s.t0 for s in sim.steps if s.path[0] == i), 0.0)
                 group_row = QTreeWidgetItem(["", label, f"{t0:.1f}"])
                 group_row.setData(0, Qt.UserRole, (i,))
@@ -423,7 +452,12 @@ class PlanPanel(QWidget):
                     row = step_row(group_row, (i, j), step)
                     if planner.selected == (i, j):
                         selected_item = row
-                group_row.setExpanded(True)
+                runs = not isinstance(item, Branch) or helpers.eval_cond(item.cond, helpers._ctx["flags"])
+                if not runs:
+                    for c in range(group_row.columnCount()):
+                        group_row.setForeground(c, QColor("#808080"))
+                inside = planner.selected is not None and planner.selected[:1] == (i,) and len(planner.selected) > 1
+                group_row.setExpanded(bool(runs) or inside or self._branch_open.get(item.cond, False))
             else:
                 row = step_row(None, (i,), item)
                 if planner.selected == (i,):
@@ -432,6 +466,12 @@ class PlanPanel(QWidget):
             selected_item.setSelected(True)
             self.tree.scrollToItem(selected_item)
         self.tree.blockSignals(False)
+
+    def _remember_branch(self, row, is_open):
+        path = row.data(0, Qt.UserRole)
+        item = self.planner.plan.get(path) if path else None
+        if isinstance(item, Branch):
+            self._branch_open[item.cond] = is_open
 
     def _on_tree_select(self):
         items = self.tree.selectedItems()
@@ -466,6 +506,13 @@ class PlanPanel(QWidget):
             self.editor_box.setTitle("Step")
             hint = QLabel("Click a step in the list (or its numbered dot on the field) to edit its "
                           "params here - timeouts, speed, wait time, etc.")
+            hint.setWordWrap(True)
+            self.editor_form.addRow(hint)
+            return
+        if isinstance(item, Branch):
+            self.editor_box.setTitle(f"if({item.cond})")
+            hint = QLabel("Runs its steps only when the condition is true. Change the flag in its code line; "
+                          "click a step inside to edit it.")
             hint.setWordWrap(True)
             self.editor_form.addRow(hint)
             return

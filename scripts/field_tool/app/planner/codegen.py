@@ -9,7 +9,7 @@ import hashlib
 
 from app import field_config as cfg
 from app.planner.parse import _comment_text
-from app.planner.plan import Group, identifier
+from app.planner.plan import Branch, Group, Step, identifier
 from app.planner.steps import num
 
 IND = "    "
@@ -105,10 +105,32 @@ def _sequence_block(steps, indent):
     return out
 
 
+def _branch_lines(item):
+    text = item.head
+    for s in item.steps:
+        if s.type in ("code", "helper"):
+            text += getattr(s, "pre", "\n" + IND) + s.params["text"]
+        else:
+            text += "".join("\n" + IND + ln[len(IND):] for ln in _lines_body(_Items([s])))
+    text += item.end
+    code = _code_lines(Step("code", {"text": text}))
+    if code:
+        code[-1] = _ensure_semicolon(code[-1])
+    return [IND + ln for ln in code]
+
+
+class _Items:
+    def __init__(self, items):
+        self.items = items
+
+
 def _lines_body(plan):
     body = []
     for item in plan.items:
         body += _lead_lines(item.lead, IND)
+        if isinstance(item, Branch):
+            body += _branch_lines(item)
+            continue
         if isinstance(item, Group):
             block = _sequence_block(item.steps, IND)
             if item.is_async:
@@ -189,7 +211,7 @@ def _used_includes(plan):
         inc.append("CommandScheduler/commandScheduler.h")  #await()
     for s in steps:
         inc += s.kind.includes
-    in_sequence = plan.style == "sequence" or any(isinstance(it, Group) for it in plan.items)
+    in_sequence = plan.style == "sequence" or any(isinstance(it, Group) and not isinstance(it, Branch) for it in plan.items)
     if in_sequence and any(s.type == "wait" for s in steps):
         inc.append("Commands/WaitCommand.h")
     if plan.set_pose:
