@@ -57,13 +57,13 @@ void skills_128(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw
             chassis->setPose(-57.8, -59, degToRad(180));
         }
         go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -630, -200, 10000);
-        go_to_matchloader(chassis, wallLoc, lift, claw);
+        go_to_matchloader(chassis, wallLoc, lift, claw, 80);
         go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -930, -540);
-        go_to_matchloader(chassis, wallLoc, lift, claw);
+        go_to_matchloader(chassis, wallLoc, lift, claw, 80);
         go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -1230, -840);
-        go_to_matchloader(chassis, wallLoc, lift, claw);
+        go_to_matchloader(chassis, wallLoc, lift, claw, 80);
         go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -1530, -1140);
-        go_to_matchloader(chassis, wallLoc, lift, claw);
+        go_to_matchloader(chassis, wallLoc, lift, claw, 80);
         go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -1700, -1310);
         go_to_second_goal_and_score_but_alligned(chassis, wallLoc, lift, claw, -1700, -1310); //3.50s (run_1013)
         go_to_third_cone_mirrored(chassis, lift, claw); //4.75s (run_593)
@@ -89,13 +89,15 @@ void skills_128(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw
         go_to_first_goal_after_matchloader(chassis, lift, claw); //~4.2s (run_1007 3.75s + 0.42s back-out from run_572)
         go_to_matchloader(chassis, wallLoc, lift, claw); //3.02s (run_1015)
     go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -630, -200, 10000);
-    go_to_matchloader(chassis, wallLoc, lift, claw);
+    go_to_matchloader(chassis, wallLoc, lift, claw, 80);
     go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -930, -540);
-    go_to_matchloader(chassis, wallLoc, lift, claw);
-    go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -1230, -840);
-    go_to_matchloader(chassis, wallLoc, lift, claw);
-    go_to_second_goal_and_score_but_alligned(chassis, wallLoc, lift, claw, -1530, -1140, 300); //3.50s (run_1013)
-    await(chassis->moveToPoint(-42.5, -59.3, 0, true));
+    go_to_matchloader(chassis, wallLoc, lift, claw, 80);
+    go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -1430, -1040, 2000, 100);
+    go_to_matchloader(chassis, wallLoc, lift, claw, 80);
+    go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -1530, -1140, 2000, 300);
+    go_to_matchloader(chassis, wallLoc, lift, claw, 80);
+    go_to_second_goal_and_score_but_alligned(chassis, wallLoc, lift, claw, -2080, -1690, 300, 950); //3.50s (run_1013)
+    await(chassis->moveToPoint(-42.5, -59.3, 1, true));
     flip_toggle_second_side(chassis, lift, claw); //3.95s (run_593)
     await(chassis->moveToPoint(-3.4, -10.8));
         return;
@@ -118,13 +120,15 @@ void skills_128(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw
     go_to_first_goal_after_matchloader(chassis, lift, claw); //~4.2s (run_1007 3.75s + 0.42s back-out from run_572), main path total ~24.2s
     go_to_matchloader(chassis, wallLoc, lift, claw); //3.02s (run_1015)
     go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -630, -200, 10000);
-    go_to_matchloader(chassis, wallLoc, lift, claw);
+    go_to_matchloader(chassis, wallLoc, lift, claw, 80);
     go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -930, -540);
-    go_to_matchloader(chassis, wallLoc, lift, claw);
-    go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -1230, -840);
-    go_to_matchloader(chassis, wallLoc, lift, claw);
-    go_to_second_goal_and_score_but_alligned(chassis, wallLoc, lift, claw, -1530, -1140, 300); //3.50s (run_1013)
-    await(chassis->moveToPoint(-42.5, -59.3, 0, true));
+    go_to_matchloader(chassis, wallLoc, lift, claw, 80);
+    go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -1430, -1040, 2000, 100);
+    go_to_matchloader(chassis, wallLoc, lift, claw, 80);
+    go_to_second_goal_and_score(chassis, wallLoc, lift, claw, -1530, -1140, 2000, 300);
+    go_to_matchloader(chassis, wallLoc, lift, claw, 80);
+    go_to_second_goal_and_score_but_alligned(chassis, wallLoc, lift, claw, -2080, -1690, 300, 950); //3.50s (run_1013)
+    await(chassis->moveToPoint(-42.5, -59.3, 1, true));
     flip_toggle_second_side(chassis, lift, claw); //3.95s (run_593)
     await(chassis->moveToPoint(-3.4, -10.8));
 }
