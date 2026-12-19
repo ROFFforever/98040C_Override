@@ -8,7 +8,7 @@
 
 constexpr double PIN4_UP = -2188;
 constexpr double PIN4_RELEASE = -1847;
-constexpr double PIN5_UP = -2996.6;
+constexpr double PIN5_UP = -3096.6;
 constexpr double PIN5_RELEASE = -2609;
 
 Sequence* flip_toggle(drivetrain* chassis, Lift* lift, Claw* claw);

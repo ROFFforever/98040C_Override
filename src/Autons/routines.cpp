@@ -144,10 +144,10 @@ void go_to_first_cone(drivetrain* chassis, Lift* lift, Claw* claw){
 void go_to_first_goal_after_first_cone(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw* claw){
     Command* lift_up = lift->moveTo(-800); //probably where the first cone position is
 
-    await(chassis->rotate_to_point(-42, -22.5, 0, false, Units::AUTO_TIME, Units::AUTO, 90)); //wait til we turn first so that the lift doesn't screw up turning
+    await(chassis->rotate_to_point(-42.2, -21.7, 0, false, Units::AUTO_TIME, Units::AUTO, 90)); //wait til we turn first so that the lift doesn't screw up turning
     seed_y_from_wall(chassis, wallLoc, 5);
     lift_up->schedule();
-    Command* to_goal = chassis->moveToPoint(-42, -22.5, 0, false, Speed::NORMAL, 1.2, Units::AUTO, 0);
+    Command* to_goal = chassis->moveToPoint(-42.2, -21.5, 0, false, Speed::NORMAL, 1.2, Units::AUTO, 0);
     to_goal->schedule();
     while(to_goal->scheduled() && chassis->gpos().x > -41.4) wait(10);
     if(to_goal->scheduled()) to_goal->cancel();
@@ -212,7 +212,7 @@ void go_to_third_cone(drivetrain* chassis, Lift* lift, Claw* claw){
     claw->spin(-1500); //just close the claw with raw V
     claw->spinSuction(0);
 
-    await(chassis->moveToPointZoned(-61.1, -27.5, 0, 4.2, 10, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 6, 0, 15));
+    await(chassis->moveToPointZoned(-60.7, -27.7, 0, 4.2, 10, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 6, 0, 15));
 
     claw->spin(0);
     Command* swing = chassis->swing(-164, DriveSide::LEFT, false, 55, 0, 0, 0.6);
@@ -222,7 +222,7 @@ void go_to_third_cone(drivetrain* chassis, Lift* lift, Claw* claw){
     claw->spin(1000); //"open up" the claw slighlty to push undesired cones out of the way
     while(swing->scheduled()) wait(10);
     wait(200);
-    claw->spin(-CONE_GRIP_MV); //close while lifting up
+    claw->spin(-CONE_GRIP_MV-1500); //close while lifting up
     await(lift->moveTo(CONE_CARRY_HEIGHT-175)); //lift this extra high so that it clears everything
 
     //ok we got the tricky cone somewhat in the mouth of the claw now, we just need to 
@@ -262,7 +262,7 @@ void go_to_matchloader(drivetrain* chassis, WallLocalization* wallLoc, Lift* lif
     wait(60);
     seed_y_from_wall(chassis, wallLoc);
 
-    await(chassis->rotate_to_point(-72.5, good_y));
+    await(chassis->rotate_to_point(-72.5, good_y, 0, false, Units::AUTO_TIME, 4));
 
     wait(60);
 
@@ -277,22 +277,29 @@ void go_to_matchloader(drivetrain* chassis, WallLocalization* wallLoc, Lift* lif
     claw_full_open(claw);
     lift->moveTo(0)->schedule();  //lift should be zero
     while(to_loader->scheduled() && chassis->gpos().x > -57) wait(10);//tune this -61 coord, im just going on intuitivon
-    grab_cone(lift, claw);
-    claw->spinSuction(8000);
+    grip_cone(claw)->schedule();
 
 }
 
 void go_to_first_goal_after_matchloader(drivetrain* chassis, Lift* lift, Claw* claw, double up_height, double release_height){
     claw->spinSuction(8000);
+    Command* back_move = chassis->moveToPoint(-51.7, -58.4, 0, true, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 4);
+    back_move->schedule();
+    wait(350);
     lift->moveTo(CONE_CARRY_HEIGHT)->schedule(); //should already be here
-    await(chassis->moveToPoint(-51.7, -58.4, 0, true, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 4));
-    await(chassis->rotate_to_point(-48, -24.1));
-    Command* height = lift->moveTo(up_height);
+    while(back_move->scheduled()) wait(10);
+    await(chassis->rotate_to_point(-48, -24.1, 0, false, Units::AUTO_TIME, 4));
+    Command* height = lift->moveTo(up_height, Units::AUTO, 1.1);
     height->schedule();
-    await(chassis->moveToPoint(-47.2, -31.5, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 25));
-    chassis->set(1000);
+    wait(590);
+    await(chassis->moveToPointZoned(-47.2, -31.5, 0, up_height <= PIN5_UP ? 12 : 6, 27, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 0));
+    chassis->set(-100);
     while(height->scheduled()) wait(10);
     claw->stopSuction();
+    if(up_height <= PIN5_UP){
+        chassis->set(0);
+        await(chassis->moveForward(1, true, 60));
+    }
     Command* drop = lift->moveBy(600, Units::AUTO, 0.8, 60);
     drop->schedule();
     while(drop->scheduled() && lift->getAngle() < release_height) wait(10);
@@ -307,8 +314,12 @@ void go_to_first_goal_after_matchloader(drivetrain* chassis, Lift* lift, Claw* c
 }
 
 void go_to_second_goal_and_score(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw* claw, double up_height, double release_height){
-    await(chassis->moveToPointZoned(-46, -58.5, 0, 2, 20, 0, true, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 6));
-    await(chassis->rotate_to_point(-24, -48));
+    Command* back_move = chassis->moveToPointZoned(-46, -58.5, 0, 2, 20, 0, true, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 6);
+    back_move->schedule();
+    wait(600);
+    lift->moveTo(CONE_CARRY_HEIGHT)->schedule();
+    while(back_move->scheduled()) wait(10);
+    await(chassis->rotate_to_point(-24, -48, 0, false, Units::AUTO_TIME, 5));
     Command* height = lift->moveTo(up_height);
     height->schedule();
     wait(200);
