@@ -212,17 +212,18 @@ void go_to_third_cone(drivetrain* chassis, Lift* lift, Claw* claw){
     claw->spin(-1500); //just close the claw with raw V
     claw->spinSuction(0);
 
-    await(chassis->moveToPointZoned(-60.7, -27.7, 0, 4.2, 10, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 6, 0, 15));
+    await(chassis->moveToPointZoned(-60.5, -28.1, 0, 4.2, 10, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 6, 0, 15));
 
     claw->spin(0);
     Command* swing = chassis->swing(-164, DriveSide::LEFT, false, 55, 0, 0, 0.6);
     swing->schedule();
     wait(150);
     claw->spinSuction(12000);
-    claw->spin(1000); //"open up" the claw slighlty to push undesired cones out of the way
+    claw->spin(4000); //"open up" the claw slighlty to push undesired cones out of the way
     while(swing->scheduled()) wait(10);
     wait(200);
     claw->spin(-CONE_GRIP_MV-1500); //close while lifting up
+
     await(lift->moveTo(CONE_CARRY_HEIGHT-175)); //lift this extra high so that it clears everything
 
     //ok we got the tricky cone somewhat in the mouth of the claw now, we just need to 
@@ -313,7 +314,7 @@ void go_to_first_goal_after_matchloader(drivetrain* chassis, Lift* lift, Claw* c
     while(back_out->scheduled()) wait(10);
 }
 
-void go_to_second_goal_and_score(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw* claw, double up_height, double release_height){
+void go_to_second_goal_and_score(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw* claw, double up_height, double release_height, int claw_open_mv){
     Command* back_move = chassis->moveToPointZoned(-46, -58.5, 0, 2, 20, 0, true, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, 6);
     back_move->schedule();
     wait(600);
@@ -331,7 +332,7 @@ void go_to_second_goal_and_score(drivetrain* chassis, WallLocalization* wallLoc,
     Command* drop = lift->moveTo(std::min(up_height + 600, LiftPos::DOWN), Units::AUTO, 0.8, 60); //make sure we can't go past 0 (like 200-300)
     drop->schedule();
     while(drop->scheduled() && lift->getAngle() < release_height) wait(10);
-    claw_full_open(claw);
+    claw->spin(claw_open_mv);
     wait(100);
     chassis->set(0);
     Command* back_out = chassis->moveForward(3, true, 60);
@@ -340,7 +341,7 @@ void go_to_second_goal_and_score(drivetrain* chassis, WallLocalization* wallLoc,
     while(back_out->scheduled()) wait(10);
 }
 
-void go_to_second_goal_and_score_but_alligned(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw* claw, double up_height, double release_height){
+void go_to_second_goal_and_score_but_alligned(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw* claw, double up_height, double release_height, int pre_score_wait_ms){
     //drive back 3 inches for the sole purpose of getting out of matchloader way. motion chain to next movement(dont spend much time on this). early exit range =1
     await(chassis->moveForward(3, true, 60, 1, Units::AUTO_TIME, Units::AUTO, 20));
 
@@ -350,12 +351,12 @@ void go_to_second_goal_and_score_but_alligned(drivetrain* chassis, WallLocalizat
     await(chassis->moveToPoint(align_x, align_y, 0, true));
 
     //rotate to -24 -48 (face goal)
-    await(chassis->rotate_to_point(-24, -48));
+    await(chassis->rotate_to_point(-24, -48, 0, false, Units::AUTO_TIME, 6));
 
     //raise lift (this is gonna be at max height just so you know, but still take the arg)
     Command* height = lift->moveTo(up_height);
     height->schedule();
-    wait(200);
+    wait(350);
 
     //go to -30 -48 drive up to goal
     await(chassis->moveToPoint(-31.8, -47.5, 0, false, Speed::NORMAL, Units::AUTO_TIME, Units::AUTO, Units::AUTO, 0, 25));
@@ -363,6 +364,7 @@ void go_to_second_goal_and_score_but_alligned(drivetrain* chassis, WallLocalizat
     //do the scoring thingy, but dont move back (planning to add custom code that goes and grabs teh extraneous cone)
     chassis->set(1000);
     while(height->scheduled()) wait(10);
+    wait(pre_score_wait_ms);
     claw->stopSuction();
     Command* drop = lift->moveTo(std::min(up_height + 600, LiftPos::DOWN), Units::AUTO, 0.8, 60);
     drop->schedule();
@@ -399,7 +401,7 @@ void flip_toggle_second_side(drivetrain* chassis, Lift* lift, Claw* claw){
     (lift->moveTo(-200, Units::AUTO, Units::AUTO_TIME, 80))->schedule();
     await(chassis->rotate(90));
     
-        await(chassis->moveToPoint(chassis->gpos().x, -62, 1, true, Speed::NORMAL, 1));
+        await(chassis->moveToPoint(chassis->gpos().x, -64, 1, true, Speed::NORMAL, 1));
         chassis->set(-2500);
     await(lift->moveTo(-200, Units::AUTO, Units::AUTO_TIME, 80));
     await(chassis->moveForward(6, false, 60));
