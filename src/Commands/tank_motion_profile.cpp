@@ -92,7 +92,8 @@ void tank_motion_profile::initialize() {
 
   // create the trap prof
   if (constraints.init_vel == Units::CURRENT_VEL) {
-    constraints.init_vel = drive->get_lateral_velocity() * (backwards ? -1.0 : 1.0);
+    double facing = std::cos(curPos.theta) * dirX + std::sin(curPos.theta) * dirY;
+    constraints.init_vel = drive->get_lateral_velocity() * facing;
   }
 
   segments.clear();
@@ -146,6 +147,17 @@ void tank_motion_profile::initialize() {
     start_time, x, y, startX, startY, dist, backwards, early_exit_range, settle_range, constraints.cruise_vel, constraints.accel, constraints.init_vel, constraints.final_vel, total_time, max_time, min_speed, profile_lag_scale, slow_start, slow_end, slow_vel));
 }
 
+static int share_power(int fwd, int& turn_mv, double heading_error) {
+  turn_mv = std::clamp(turn_mv, -8000, 8000);
+  double forward = fwd * std::max(0.0, std::cos(heading_error));
+  double biggest = std::max(std::fabs(forward - turn_mv), std::fabs(forward + turn_mv));
+  if (biggest > 12000) {
+    forward *= 12000 / biggest;
+    turn_mv *= 12000 / biggest;
+  }
+  return forward;
+}
+
 void tank_motion_profile::execute() {
   double now_ms = pros::millis();
   double curr_time = ((now_ms - start_time) / 1000.0);
@@ -175,7 +187,7 @@ void tank_motion_profile::execute() {
   last_tick_ms = now_ms;
   double lateral_error = total_dist - curr_pos;
 
-  if (fabs(lateral_error) > heading_lock_distance) {
+  if (fabs(lateral_error) > (turn_near_end ? 2.0 : heading_lock_distance)) {
     targetHeading = angleDifference(nowPos, x, y) + (backwards ? M_PI : 0.0);
   }
   double headingError = angleDifference(targetHeading, heading);
@@ -202,8 +214,22 @@ void tank_motion_profile::execute() {
     return;
   }
 
+  if (curve_drive && lateral_error > 2.0) {
+    double v = std::min(constraints.cruise_vel, std::sqrt(2 * constraints.accel * lateral_error));
+    double a = v < constraints.cruise_vel ? -constraints.accel : 0;
+    double speed = dirSign * drive->get_lateral_velocity();
+    double forward = drive->ff_lateral->update(v, a) + 100 * (v - speed);
+
+    drive->residual_angular_pid->set_target(headingError);
+    int turn_mv = drive->residual_angular_pid->update(0);
+    int fwd = share_power(dirSign * std::clamp(forward, -12000.0, 12000.0), turn_mv, headingError);
+    drive->setVoltageLeft(fwd - turn_mv);
+    drive->setVoltageRight(fwd + turn_mv);
+    return;
+  }
+
   //Actual logic for moving straight there
-  if (!result.has_value()) {
+  if (curve_drive || !result.has_value()) {
     if (!profile_over) { //one time way to reset the PID to a new target(just shifted everything)
       drive->residual_PID_lateral->reset(lateral_error);
     }
@@ -213,11 +239,11 @@ void tank_motion_profile::execute() {
     drive->residual_angular_pid->set_target(headingError);
 
     int mV = dirSign * drive->residual_PID_lateral->update(total_dist - lateral_error);
-    int turn_mv = fabs(lateral_error) < 2.5 ? 0 : drive->residual_angular_pid->update(0);
+    int turn_mv = fabs(lateral_error) < (turn_near_end ? 1.0 : 2.5) ? 0 : drive->residual_angular_pid->update(0);
     //kS kick follows the error sign (sgn(mV) flipped with kD and jiggled), off near the target
     bool stalled = fabs(drive->get_lateral_velocity()) < kS_kick_stall_vel;
     int kick = (fabs(lateral_error) < kS_kick_deadband || !stalled) ? 0 : dirSign * drive->lateral_kS * (int)sgn(lateral_error);
-    int fwd = fwd_with_turn_room(mV + kick, turn_mv);
+    int fwd = curve_drive ? share_power(mV + kick, turn_mv, headingError) : fwd_with_turn_room(mV + kick, turn_mv);
     drive->setVoltageLeft(fwd - turn_mv);
     drive->setVoltageRight(fwd + turn_mv);
 
@@ -234,7 +260,7 @@ void tank_motion_profile::execute() {
     int mV = dirSign * drive->ff_lateral->update(v, a);
 
     //add in lateral residual PID and angular PID to correct heading
-    int turn_mv = fabs(lateral_error) < 2.5 ? 0 : drive->residual_angular_pid->update(0);
+    int turn_mv = fabs(lateral_error) < (turn_near_end ? 1.0 : 2.5) ? 0 : drive->residual_angular_pid->update(0);
     int residual = dirSign * drive->residual_PID_lateral->update(curr_pos);
 
     //apply voltages

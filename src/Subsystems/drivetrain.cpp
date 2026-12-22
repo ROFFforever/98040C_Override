@@ -389,11 +389,11 @@ constexpr double move_to_point_turn_gate = 30.0; //was 15
 constexpr double move_to_point_turn_early_exit_ratio = 1.0 / 3.0; //turn exits early at gate/3
 constexpr int move_to_point_chained_turn_min_speed = 25; //out of 127, floor for moveToPoint's turn step when min_speed > 0(untested, tune from a run)
 
-Sequence* drivetrain::moveToPoint(double x, double y, double early_exit_range, bool backwards, Speed speed, double max_time, double settle_range, double turn_gate, double min_speed, double max_speed){
-    return moveToPointZoned(x, y, 0, 0, 0, early_exit_range, backwards, speed, max_time, settle_range, turn_gate, min_speed, max_speed);
+Sequence* drivetrain::moveToPoint(double x, double y, double early_exit_range, bool backwards, Speed speed, double max_time, double settle_range, double turn_gate, double min_speed, double max_speed, bool turn_near_end, bool curve_drive){
+    return moveToPointZoned(x, y, 0, 0, 0, early_exit_range, backwards, speed, max_time, settle_range, turn_gate, min_speed, max_speed, turn_near_end, curve_drive);
 }
 
-Sequence* drivetrain::moveToPointZoned(double x, double y, double slow_start, double slow_end, double slow_speed, double early_exit_range, bool backwards, Speed speed, double max_time, double settle_range, double turn_gate, double min_speed, double max_speed){
+Sequence* drivetrain::moveToPointZoned(double x, double y, double slow_start, double slow_end, double slow_speed, double early_exit_range, bool backwards, Speed speed, double max_time, double settle_range, double turn_gate, double min_speed, double max_speed, bool turn_near_end, bool curve_drive){
     double gate = (turn_gate == Units::AUTO ? move_to_point_turn_gate : turn_gate);
 
     //Create the two commands. With min_speed the turn keeps spinning into the drive instead of tapering to a stop.
@@ -402,7 +402,10 @@ Sequence* drivetrain::moveToPointZoned(double x, double y, double slow_start, do
     rotate_command->skip_range = degToRad(gate);
     MotionParams p = get_lateral_params(speed);
     if(max_speed > 0) p.cruise_vel = std::min(p.cruise_vel, max_speed); //only ever slows the preset down
-    Command* tank_motion_profile_command = new tank_motion_profile(this, x, y, p, early_exit_range, max_time, settle_range, backwards, min_speed, slow_start, slow_end, slow_speed);
+    tank_motion_profile* tank_motion_profile_command = new tank_motion_profile(this, x, y, p, early_exit_range, max_time, settle_range, backwards, min_speed, slow_start, slow_end, slow_speed);
+
+    tank_motion_profile_command->turn_near_end = turn_near_end;
+    tank_motion_profile_command->curve_drive = curve_drive;
 
     //Create a sequence and return it
     return new Sequence({rotate_command, tank_motion_profile_command});

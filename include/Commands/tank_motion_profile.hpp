@@ -55,6 +55,9 @@ class tank_motion_profile : public Command{
         double slow_start = 0, slow_end = 0, slow_vel = 0;
 
     public:
+        bool turn_near_end = false;
+        bool curve_drive = false;
+
         //min_speed is in inches/sec. 0 = old behavior(decelerate to final_vel, settle, stop)
         tank_motion_profile(drivetrain* drive, double x, double y, MotionParams constraints, double early_exit_range=0, double max_time=Units::AUTO_TIME,double settle_range=Units::AUTO, bool backwards=false, double min_speed=0, double slow_start=0, double slow_end=0, double slow_vel=0);
         tank_motion_profile(drivetrain* drive, std::function<Pose()> target_supplier, MotionParams constraints, double early_exit_range=0, double max_time=Units::AUTO_TIME,double settle_range=Units::AUTO, bool backwards=false, double min_speed=0, double slow_start=0, double slow_end=0, double slow_vel=0);
