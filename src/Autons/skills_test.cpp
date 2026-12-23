@@ -113,7 +113,7 @@ void skills_test(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lif
         if(to_loader > 0) await(chassis->moveForward(to_loader, false, 53, 0, Units::AUTO_TIME, 0.3)); // tight settle range: the default 1.5in counts a short move as already done
         // re-seed x/y at the loader (keeps heading). FRONT is in the corner zone here, so the checks are skipped
         pros::delay(60); // let both sensors post a fresh sample
-        wallLoc->reset_pose(1.0f, true);
+        wallLoc->reset_pose(1.0f, 1.0f, true);
         claw->moveTo(ClawPos::CLOSED)->schedule();
         claw->spinSuction(6000); // intake the pin waiting in matchloader
         pros::delay(200); // ensure we've gotten pin
@@ -150,7 +150,7 @@ void skills_test(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lif
     double to_loader_pt3 = chassis->gpos().x - (-59); // go a bit more forward here for the smaller cone
     if(to_loader_pt3 > 0) await(chassis->moveForward(to_loader_pt3, false, 53, 0, Units::AUTO_TIME, 0.3));
     pros::delay(60); // let both sensors post a fresh sample
-    wallLoc->reset_pose(1.0f, true); // re-seed x/y against the loader
+    wallLoc->reset_pose(1.0f, 1.0f, true); // re-seed x/y against the loader
     claw->moveTo(ClawPos::CLOSED)->schedule();
     claw->spinSuction(6000); // intake the pin waiting in matchloader
     pros::delay(200); // ensure we've gotten pin

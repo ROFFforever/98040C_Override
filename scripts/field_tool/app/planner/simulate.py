@@ -34,7 +34,7 @@ class PlanSim:
 
 
 INFO_NOTES = ("hands off", "chained", "pushes at", "pose re-seed", "already at the target", "lift waits",
-              "keeps turning", "max_time", "max time", "still driving when it returns")
+              "keeps turning", "max_time", "max time", "still driving when it returns", "assumed")
 START_TOUCH_IN = 1.0
 
 

@@ -18,7 +18,7 @@ void skills_pt_3(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lif
     double to_loader = chassis->gpos().x - (-58); // inches left until x = -58 (robot faces -X here)
     if(to_loader > 0) await(chassis->moveForward(to_loader, false, 53, 0, Units::AUTO_TIME, 0.3));
     pros::delay(60); // let both sensors post a fresh sample
-    wallLoc->reset_pose(1.0f, true); // re-seed x/y against the loader, same as the pt_2 cycles
+    wallLoc->reset_pose(1.0f, 1.0f, true); // re-seed x/y against the loader, same as the pt_2 cycles
     claw->moveTo(ClawPos::CLOSED)->schedule();
     claw->spinSuction(6000); // intake the pin waiting in matchloader
     pros::delay(200); // ensure we've gotten pin

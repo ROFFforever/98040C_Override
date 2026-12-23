@@ -25,6 +25,7 @@ class FieldView(QGraphicsView):
     cursor_moved = Signal(float, float)  #field x, y in inches
     cursor_left = Signal()
     field_clicked = Signal(float, float, float)  #field x, y, and inches per screen pixel (for click tolerance)
+    handle_clicked = Signal(float, float)  #a planner handle was clicked without dragging it: its exact field x, y
     view_changed = Signal()  #zoomed, panned or resized
 
     MAX_ZOOM = 25.0  #relative to "whole field fits in the window"
@@ -51,6 +52,7 @@ class FieldView(QGraphicsView):
         self._zoom = 1.0
         self._rotation = 0
         self._pan_last = None
+        self._handle_press = None  #(screen position, field x, y) of a press on a handle
         self.placing = False  #planner is waiting for a click: every left click is a field click, even on handles
 
     def set_placing(self, on):
@@ -175,6 +177,7 @@ class FieldView(QGraphicsView):
         if event.button() == Qt.LeftButton:
             item = None if self.placing else self.itemAt(event.position().toPoint())
             if item is not None and item.isVisible() and item.data(0) == INTERACTIVE:
+                self._handle_press = (event.position().toPoint(), scene_to_field(item.scenePos()))
                 super().mousePressEvent(event)  #let the item handle (drag) it
                 return
             x, y = scene_to_field(self.mapToScene(event.position().toPoint()))
@@ -200,6 +203,11 @@ class FieldView(QGraphicsView):
             self.set_placing(self.placing)  #back to the crosshair if placing, else the normal cursor
             return
         super().mouseReleaseEvent(event)
+        if self._handle_press is not None and event.button() == Qt.LeftButton:
+            start, (x, y) = self._handle_press
+            self._handle_press = None
+            if (event.position().toPoint() - start).manhattanLength() <= 3:
+                self.handle_clicked.emit(x, y)
 
     def contextMenuEvent(self, event):
         event.accept()  #right button is used for panning, don't pop a menu

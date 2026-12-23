@@ -87,6 +87,7 @@ EXTRA_KEYS = {"undo": ("Meta+Z",), "redo": ("Ctrl+Y", "Meta+Y", "Meta+Shift+Z")}
 
 #not rebindable, just listed in the menu so everything is in one place
 MOUSE_CONTROLS = [
+    ("Left click anywhere", "Copy that x, y to the clipboard"),
     ("Left click", "Select the nearest point (planner: a step's end dot selects the step)"),
     ("Scroll / two-finger scroll", "Zoom (keyboard: = and -)"),
     ("Middle / right drag, Ctrl + left drag", "Pan (keyboard: Alt + arrows)"),

@@ -147,8 +147,8 @@ void tank_motion_profile::initialize() {
     start_time, x, y, startX, startY, dist, backwards, early_exit_range, settle_range, constraints.cruise_vel, constraints.accel, constraints.init_vel, constraints.final_vel, total_time, max_time, min_speed, profile_lag_scale, slow_start, slow_end, slow_vel));
 }
 
-static int share_power(int fwd, int& turn_mv, double heading_error) {
-  turn_mv = std::clamp(turn_mv, -8000, 8000);
+static int share_power(int fwd, int& turn_mv, double heading_error, int max_turn) {
+  turn_mv = std::clamp(turn_mv, -max_turn, max_turn);
   double forward = fwd * std::max(0.0, std::cos(heading_error));
   double biggest = std::max(std::fabs(forward - turn_mv), std::fabs(forward + turn_mv));
   if (biggest > 12000) {
@@ -222,7 +222,7 @@ void tank_motion_profile::execute() {
 
     drive->residual_angular_pid->set_target(headingError);
     int turn_mv = drive->residual_angular_pid->update(0);
-    int fwd = share_power(dirSign * std::clamp(forward, -12000.0, 12000.0), turn_mv, headingError);
+    int fwd = share_power(dirSign * std::clamp(forward, -12000.0, 12000.0), turn_mv, headingError, drive->curve_turn_mV);
     drive->setVoltageLeft(fwd - turn_mv);
     drive->setVoltageRight(fwd + turn_mv);
     return;
@@ -243,7 +243,7 @@ void tank_motion_profile::execute() {
     //kS kick follows the error sign (sgn(mV) flipped with kD and jiggled), off near the target
     bool stalled = fabs(drive->get_lateral_velocity()) < kS_kick_stall_vel;
     int kick = (fabs(lateral_error) < kS_kick_deadband || !stalled) ? 0 : dirSign * drive->lateral_kS * (int)sgn(lateral_error);
-    int fwd = curve_drive ? share_power(mV + kick, turn_mv, headingError) : fwd_with_turn_room(mV + kick, turn_mv);
+    int fwd = curve_drive ? share_power(mV + kick, turn_mv, headingError, drive->curve_turn_mV) : fwd_with_turn_room(mV + kick, turn_mv);
     drive->setVoltageLeft(fwd - turn_mv);
     drive->setVoltageRight(fwd + turn_mv);
 

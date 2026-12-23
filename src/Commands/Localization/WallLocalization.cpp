@@ -33,10 +33,10 @@ float sideAngleDeg(WallSensor::Side side){
 
 std::string WallLocalization::config_json(){
     std::string out = std::format(
-        "\"wallMaxCardinalDeg\": {:.1f}, \"wallLatencyMs\": {:.0f}, \"wallCornerLimit\": {:.1f}, \"wallBiasRate\": {:.3f}, "
+        "\"wallMaxCardinalDeg\": {:.1f}, \"wallLatencyMs\": {:.0f}, \"wallCornerLimit\": {:.1f}, \"wallBiasRate\": {:.3f}, \"wallBiasRateY\": {:.3f}, "
         "\"wallBaseGate\": {:.2f}, \"wallDriftFraction\": {:.3f}, \"wallMaxGate\": {:.2f}, "
         "\"wallConfMin\": {}, \"wallConfMinRangeIn\": {:.2f}, \"wallSizeMin\": {}, \"wallSizeMax\": {}, \"wallSensors\": {{",
-        kMaxCardinalDeviation, kSensorLatencyS * 1000.0f, kCornerLimit, kDefaultBiasRate, baseGate, driftFraction, maxGate,
+        kMaxCardinalDeviation, kSensorLatencyS * 1000.0f, kCornerLimit, xBiasRate, yBiasRate, baseGate, driftFraction, maxGate,
         WallSensor::kMinConfidence, WallSensor::kConfMinRangeIn, WallSensor::kMinObjectSize, WallSensor::kMaxObjectSize);
     bool first = true;
     for(WallSensor* s : sensors){
@@ -148,7 +148,11 @@ std::vector<Subsystem*> WallLocalization::getRequirements(){
 
 //That should be the entire process
 
-void WallLocalization::reset_pose(float bias_rate, bool override_checks){
+void WallLocalization::reset_pose(){
+    reset_pose(xBiasRate, yBiasRate);
+}
+
+void WallLocalization::reset_pose(float x_bias_rate, float y_bias_rate, bool override_checks){
 
     //wall localize when giving a fresh reading
     int now = pros::millis();
@@ -174,8 +178,8 @@ void WallLocalization::reset_pose(float bias_rate, bool override_checks){
 
     float startX = x;
     float startY = y;
-    apply_axis(x, y, true, desired_sensor_side_x, "x", xUncertainty, globalTheta, bias_rate, override_checks, now);
-    apply_axis(y, x, false, desired_sensor_side_y, "y", yUncertainty, globalTheta, bias_rate, override_checks, now);
+    apply_axis(x, y, true, desired_sensor_side_x, "x", xUncertainty, globalTheta, x_bias_rate, override_checks, now);
+    apply_axis(y, x, false, desired_sensor_side_y, "y", yUncertainty, globalTheta, y_bias_rate, override_checks, now);
 
     float dx = x - startX;
     float dy = y - startY;
@@ -231,8 +235,9 @@ void WallLocalization::apply_axis(float& val, float otherVal, bool isXAxis, Wall
     entry.side = side;
     entry.sensor = sensor;
     entry.poseVal = val;
-    entry.gate = uncertainty.gate();
+    entry.gate = isXAxis ? uncertainty.gate() : std::max(uncertainty.gate(), yMinGate);
     entry.travel = uncertainty.travelSinceFix();
+    entry.bias = bias_rate;
     entry.globalTheta = globalTheta;
     entry.now = now;
 
@@ -271,12 +276,12 @@ void WallLocalization::log_axis(const AxisLog& entry){
         "{{\"t\": {}, \"axis\": \"{}\", \"side\": \"{}\", \"accepted\": {}, \"reject\": \"{}\", "
         "\"distFromWall\": {:.2f}, \"poseVal\": {:.2f}, \"wallVal\": {:.2f}, \"errorIn\": {:.2f}, "
         "\"confidence\": {}, \"objectSize\": {}, \"gate\": {:.2f}, \"travel\": {:.2f}, "
-        "\"theta\": {:.1f}, \"angleDev\": {:.1f}, \"hitAlong\": {:.2f}, \"raw\": {:.3f}}}\n",
+        "\"theta\": {:.1f}, \"angleDev\": {:.1f}, \"hitAlong\": {:.2f}, \"raw\": {:.3f}, \"bias\": {:.3f}}}\n",
         entry.now, entry.axisName, sideToStr(entry.side), entry.accepted ? "true" : "false", entry.reject,
         entry.distFromWall, entry.poseVal, entry.wallVal, entry.errorIn,
         entry.sensor != nullptr ? entry.sensor->getConfidence() : 0,
         entry.sensor != nullptr ? entry.sensor->getObjectSize() : 0,
-        entry.gate, entry.travel, entry.globalTheta, cardinal_deviation(entry.globalTheta), entry.hitAlong, entry.raw));
+        entry.gate, entry.travel, entry.globalTheta, cardinal_deviation(entry.globalTheta), entry.hitAlong, entry.raw, entry.bias));
 }
 
 void WallLocalization::log_slant_reject(float globalTheta, float angleDeviation, int now){

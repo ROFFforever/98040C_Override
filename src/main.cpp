@@ -40,6 +40,7 @@
 #include "Autons/easy_pickings_3_right.h"
 #include "Autons/skills_test.h"
 #include "Autons/skills_128.h"
+#include "Autons/cycle_development.h"
 #include <format>
 #include "Subsystems/piston.h"
 #include "Commands/Tuning/AngularCharacterize.h"
@@ -162,7 +163,7 @@ LiftTeleopCommand liftTeleop(&lift, &controller, {
 	{pros::E_CONTROLLER_DIGITAL_A, lift.moveTo(70, Units::AUTO, Units::AUTO_TIME, 80, 0), false},
 	//X is the one-shot start routine in opcontrol(run_start_routine), it used to be lift.moveTo(-530)
 	{pros::E_CONTROLLER_DIGITAL_B, lift.moveTo(-1202)},
-	{pros::E_CONTROLLER_DIGITAL_Y, lift.moveTo(-1898)},
+	{pros::E_CONTROLLER_DIGITAL_Y, lift.moveTo(-1998)},
 	{pros::E_CONTROLLER_DIGITAL_UP, lift.moveTo(-2750)},
 	{pros::E_CONTROLLER_DIGITAL_DOWN, lift.moveTo(-200, Units::AUTO, Units::AUTO_TIME, 80)},
 });
@@ -433,7 +434,9 @@ void autonomous() {
 	}
 	if(AUTON_SELECT == 9){
 #ifdef HAS_LIFT
-		skills_128(&chassis, &wallLocalization, &lift, &claw);
+		//skills_128(&chassis, &wallLocalization, &lift, &claw);
+		//match_autos(&chassis, &wallLocalization, &lift, &claw);
+		cycle_development(&chassis, &wallLocalization, &lift, &claw);
 #endif
 		printf("END\n");
 		return;

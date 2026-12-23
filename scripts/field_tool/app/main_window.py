@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -47,6 +48,7 @@ class MainWindow(QMainWindow):
         self.planner.changed.connect(self._refresh_plan_trace)
         self.planner.status.connect(lambda text: self.statusBar().showMessage(text, 3000))
         self.view.field_clicked.connect(self._on_field_click)
+        self.view.handle_clicked.connect(self._copy_point)
         #where plan t = 0 sits on the run's clock. Auto = line up the plan's first motion with the run's
         self._plan_offset = 0.0
         self._plan_offset_auto = True
@@ -253,13 +255,28 @@ class MainWindow(QMainWindow):
         if self.actions["planner"].isChecked():
             mods = QApplication.keyboardModifiers()
             if self.planner.placing is not None:
-                self.planner.place_at(x, y, bool(mods & Qt.ShiftModifier), bool(mods & Qt.AltModifier))
+                snap = bool(mods & Qt.ShiftModifier)
+                self.planner.place_at(x, y, snap, bool(mods & Qt.AltModifier))
+                self._copy_point(*((round(x), round(y)) if snap else (x, y)))
                 return
             path = self.plan_overlay.step_at(x, y, cfg.CLICK_TOLERANCE_PX * in_per_px)
             if path is not None:
+                dots = [p for s in self.planner.sim.steps if s.path == path
+                        for p in [(s.end[0], s.end[1])] + [(m[2], m[3]) for m in s.marks]]
                 self.planner.select(path)
+                self._copy_point(*min(dots, key=lambda p: math.hypot(p[0] - x, p[1] - y)))
                 return
         self.overlay.click(x, y, in_per_px)
+        if self.overlay.selected is not None:  #clicked a run point: copy that point, not the pixel next to it
+            key, i = self.overlay.selected
+            tr = self.overlay.items[key].trace
+            x, y = float(tr.x[i]), float(tr.y[i])
+        self._copy_point(x, y)
+
+    def _copy_point(self, x, y):
+        text = f"{round(x, 2) + 0.0:.2f}, {round(y, 2) + 0.0:.2f}"
+        QApplication.clipboard().setText(text)
+        self.statusBar().showMessage(f"Copied {text}", 2000)
 
     def _escape(self):
         if self.planner.cancel_placing():

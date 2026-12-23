@@ -59,6 +59,23 @@ void mystery_leg(drivetrain* chassis, Lift* lift, Claw* claw){
     await(chassis->moveToPoint(t.x + 5, t.y));
 }
 
+void busy_leg(drivetrain* chassis, Lift* lift, Claw* claw, double height){
+    double slow = height <= HIGH ? 14 : 8;
+    Command* go = chassis->moveToPointZoned(-25, -35, 0, slow, 20);
+    Pose start = chassis->gpos();
+    lift->moveTo(height)->schedule();
+    go->schedule();
+    bool closed = false;
+    while(go->scheduled()){
+        Pose p = chassis->gpos();
+        if(!closed && start.distance(p) > 7.5){
+            claw->moveTo(-60)->schedule();
+            closed = true;
+        }
+        wait(10);
+    }
+}
+
 void loop_leg(drivetrain* chassis, Lift* lift, Claw* claw){
     for(int i = 0; i < 3; i++){
         await(chassis->moveForward(5, false, 60));
@@ -85,6 +102,7 @@ void fixture(drivetrain* chassis, WallLocalization* wallLoc, Lift* lift, Claw* c
     reseed(chassis, wallLoc);
     mystery_leg(chassis, lift, claw);
     loop_leg(chassis, lift, claw);
+    busy_leg(chassis, lift, claw);
 }
 """
 
@@ -124,7 +142,8 @@ def inside():
     (cfg.EXPORT_SRC_DIR / "fixture.cpp").write_text(PLAN.replace("START_X", f"{start_x:.3f}"))
     (cfg.EXPORT_INC_DIR / "fixture.h").write_text("#pragma once\nvoid fixture(drivetrain* chassis, WallLocalization* "
                                                   "wallLoc, Lift* lift, Claw* claw);\n")
-    (cfg.EXPORT_INC_DIR / "routines.h").write_text("#pragma once\n")
+    (cfg.EXPORT_INC_DIR / "routines.h").write_text("#pragma once\nconstexpr double TOP = -3000;\nvoid busy_leg(drivetrain* chassis, "
+                                                  "Lift* lift, Claw* claw, double height = -500);\n")
     helpers._cache["sig"] = None
 
     plan, warns, _ = store.load_plan("fixture")
@@ -171,6 +190,16 @@ def inside():
     loop = next((s for s in sim.steps if "loop_leg" in s.step.params.get("text", "")), None)
     check(loop is not None and any("can't follow 'for(" in n for n in simulate.problems(loop.notes)),
           "a helper the planner can't follow is a ⚠ row saying which line: " + "; ".join(loop.notes if loop else []))
+
+    busy = row("helper: busy_leg")
+    check(busy is not None and len(busy.marks) == 1 and abs(busy.marks[0][2] + 25) < 0.05
+          and abs(busy.marks[0][3] + 35) < 0.05 and "slow last 8" in busy.marks[0][5]
+          and not simulate.problems(busy.notes),
+          "a wait loop that also runs claw / sensor code is drawn as the whole drive")
+
+    tall = helpers.simulate((0, 0, 0), {"text": "busy_leg(chassis, lift, claw, TOP);"}, prof)
+    check(tall.marks and "slow last 14" in tall.marks[0][5] and not simulate.problems(tall.notes),
+          "a height passed to the helper (or its default) picks the slow distance and the lift target")
 
     reseed = row("helper: reseed") or next((s for s in sim.steps if "reseed" in s.step.params.get("text", "")), None)
     check(reseed is not None and reseed.notes and not simulate.problems(reseed.notes)

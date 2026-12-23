@@ -71,7 +71,7 @@ Keybinds… (Ctrl+K) lists and rebinds every key. Defaults:
 
 | Key | Action |
 | --- | --- |
-| click | select nearest point |
+| click | select nearest point + copy its `x, y` (empty field: copies the spot you clicked) |
 | ← / → | previous / next point (shift = 10 points) |
 | ↑ / ↓ | camera / odom point at the same time |
 | Esc | deselect + clear playhead |

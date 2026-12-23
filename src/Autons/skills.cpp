@@ -116,7 +116,7 @@ void skills(drivetrain* chassis, WallLocalization* wallLoc, Claw* claw, Lift* li
         // spin added 1-2in to it (run_65: ~3in off by the 3rd visit). FRONT is in the corner zone here,
         // so the checks are skipped; stopped against the loader the readings are steady
         pros::delay(60); // let both sensors post a fresh sample
-        wallLoc->reset_pose(1.0f, true);
+        wallLoc->reset_pose(1.0f, 1.0f, true);
         claw->moveTo(ClawPos::CLOSED)->schedule();
         claw->spinSuction(6000); // intake the pin waiting in matchloader
         pros::delay(200); // ensure we've gotten pin

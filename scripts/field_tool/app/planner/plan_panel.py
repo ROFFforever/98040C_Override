@@ -47,6 +47,26 @@ def _tool(action, text=None):
     return b
 
 
+class _ElidedToolButton(QToolButton):
+    def __init__(self):
+        super().__init__()
+        self._full_text = ""
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+
+    def set_full_text(self, text):
+        self._full_text = text
+        self.setToolTip(text)
+        self._elide()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self):
+        room = self.width() - self.iconSize().width() - 16
+        self.setText(self.fontMetrics().elidedText(self._full_text, Qt.ElideRight, max(room, 0)))
+
+
 class PlanPanel(QWidget):
     def __init__(self, planner, actions):
         super().__init__()
@@ -63,7 +83,7 @@ class PlanPanel(QWidget):
         top_layout = QVBoxLayout(top)
         top_layout.setContentsMargins(6, 0, 6, 0)
         top_layout.setSpacing(2)
-        self.settings_toggle = self._section_toggle()
+        self.settings_toggle = self._section_toggle(button=_ElidedToolButton())
         self.settings_toggle.toggled.connect(self._show_settings)
         top_layout.addWidget(self.settings_toggle)
         self.settings_box = self._build_settings()
@@ -134,8 +154,8 @@ class PlanPanel(QWidget):
             w.setMinimumContentsLength(10)
         return w
 
-    def _section_toggle(self, text=""):
-        b = QToolButton()
+    def _section_toggle(self, text="", button=None):
+        b = button or QToolButton()
         b.setCheckable(True)
         b.setText(text)
         b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
@@ -156,18 +176,18 @@ class PlanPanel(QWidget):
         """Collapsed Function header still says what matters: name, style, start pose."""
         plan = self.planner.plan
         if plan is None:
-            self.settings_toggle.setText("Function")
+            self.settings_toggle.set_full_text("Function")
             return
         style = "Lines" if plan.style == "lines" else "Sequence"
         live = getattr(self.planner.sim, "live_start", None)
         if live is not None:
             (x, y, h), why = live
-            self.settings_toggle.setText(f"Function: {plan.name} · {style} · start ({num(x)}, {num(y)}, {num(h)}°) "
-                                         f"from {why or 'the code'} · plan start ({num(plan.start_x)}, "
-                                         f"{num(plan.start_y)}, {num(plan.start_heading)}°) unused")
+            self.settings_toggle.set_full_text(f"Function: {plan.name} · {style} · start ({num(x)}, {num(y)}, {num(h)}°) "
+                                               f"from {why or 'the code'} · plan start ({num(plan.start_x)}, "
+                                               f"{num(plan.start_y)}, {num(plan.start_heading)}°) unused")
             return
-        self.settings_toggle.setText(f"Function: {plan.name} · {style} · start ({num(plan.start_x)}, "
-                                     f"{num(plan.start_y)}, {num(plan.start_heading)}°)")
+        self.settings_toggle.set_full_text(f"Function: {plan.name} · {style} · start ({num(plan.start_x)}, "
+                                           f"{num(plan.start_y)}, {num(plan.start_heading)}°)")
 
     def _build_plan_row(self):
         row = QHBoxLayout()

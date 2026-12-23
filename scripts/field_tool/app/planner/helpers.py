@@ -29,6 +29,7 @@ _POSE_LIT = re.compile(r"Pose\s*\(([^()]*)\)")
 _DIST = re.compile(r"\w+->gpos\(\)\s*\.\s*distance\(\s*(.+?)\s*\)\s*(<=|>=|<|>)\s*" + _NUM)
 _LIFT = re.compile(r"\(?\s*lift\s*->\s*(moveTo|moveBy)\s*\((.*)\)\s*\)?")
 _NUMVAR = re.compile(r"(?:const\s+|constexpr\s+|static\s+)*(?:double|float|int)\s+(\w+)\s*=\s*" + _NUM + r"\s*;")
+_CHOICE = re.compile(r"(?:const\s+)?(?:double|float|int)\s+(\w+)\s*=\s*([^?;]+)\?\s*" + _NUM + r"\s*:\s*" + _NUM + r"\s*;")
 _CONST = re.compile(r"constexpr\s+(?:double|float|int)\s+(\w+)\s*=\s*(-?\s*[\d.]+)[fF]?\s*;")
 LIFT_BASE_S = 0.42
 LIFT_S_PER_DEG = 0.00036
@@ -37,13 +38,16 @@ LIFT_MAX_TIME = 3.0
 _uids = itertools.count(1)
 _ctx = {"flags": {}, "lift": None, "t0": 0.0}
 
-_cache = {"sig": None, "funcs": {}}
+_PROTO = re.compile(r"\b(\w+)\s*\(([^()]*)\)\s*;")
+
+_cache = {"sig": None, "funcs": {}, "consts": {}, "protos": {}}
 
 
 def _functions():
     files = sorted(cfg.EXPORT_SRC_DIR.glob("*.cpp")) if cfg.EXPORT_SRC_DIR.exists() else []
+    headers = sorted(cfg.EXPORT_INC_DIR.glob("*.h")) if cfg.EXPORT_INC_DIR.exists() else []
     sig = []
-    for f in files:
+    for f in files + headers:
         try:
             sig.append((f.name, f.stat().st_mtime_ns))
         except OSError:
@@ -65,7 +69,17 @@ def _functions():
             except parse.ParseError:
                 continue
             funcs.setdefault(m.group(2), (re.sub(r"\s+", "", m.group(1)), m.group(3), "".join(t for _, t in body), f))
-    _cache["sig"], _cache["funcs"], _cache["consts"] = sig, funcs, consts
+    protos = {}
+    for f in headers:
+        try:
+            text = _masked(f.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        for c in _CONST.finditer(text):
+            consts.setdefault(c.group(1), float(c.group(2).replace(" ", "")))
+        for m in _PROTO.finditer(text):
+            protos.setdefault(m.group(1), m.group(2))
+    _cache["sig"], _cache["funcs"], _cache["consts"], _cache["protos"] = sig, funcs, consts, protos
     return funcs
 
 
@@ -117,6 +131,41 @@ def call_name(text):
     return m.group(1)
 
 
+def _call_args(text):
+    code = parse._squash(_masked(text)).rstrip(";").strip()
+    m = re.fullmatch(r"await\((.*)\)", code)
+    if m and parse._balanced(m.group(1)):
+        code = m.group(1).strip()
+    m = re.fullmatch(r"\w+\s*\((.*)\)", code)
+    return parse._split_args(m.group(1)) if m else []
+
+
+def _bind_params(name, params, body, args):
+    """Puts the numbers a call passes (or the header's defaults) in place of the helper's number parameters."""
+    defaults = {}
+    for part in parse._split_args(_cache["protos"].get(name, "")):
+        left, eq, right = part.partition("=")
+        if eq and left.split():
+            defaults[len(defaults), left.split()[-1]] = right
+    defaults = {k[1]: v for k, v in defaults.items()}
+    for i, part in enumerate(parse._split_args(params)):
+        m = re.fullmatch(r"(?:const\s+)?(?:double|float|int)\s+(\w+)", part.strip())
+        if m is None or re.search(r"\b" + m.group(1) + r"\s*[-+*/]?=(?!=)", body):
+            continue
+        value = _value(args[i] if i < len(args) else defaults.get(m.group(1), ""))
+        if value is not None:
+            body = re.sub(r"(?<![\w.>])" + m.group(1) + r"\b(?!\s*[.(])", num(value), body)
+    return body
+
+
+def _compare(cond):
+    m = re.fullmatch(r"(.+?)\s*(<=|>=|<|>)\s*(.+)", cond.strip())
+    a, b = (_value(m.group(1)), _value(m.group(3))) if m else (None, None)
+    if a is None or b is None:
+        return None
+    return {"<": a < b, ">": a > b, "<=": a <= b, ">=": a >= b}[m.group(2)]
+
+
 def _list_elements(raw, marker):
     at = raw.find(marker)
     if at < 0:
@@ -161,7 +210,7 @@ def _element_steps(el, stack):
         return [step]
     name = call_name(code)
     if name is not None and name in _functions():
-        return _expand(name, stack)
+        return _expand(name, stack, args=_call_args(code))
     return []
 
 
@@ -316,10 +365,17 @@ def _loop(code):
     for i in range(at, len(code)):
         depth += (code[i] == "(") - (code[i] == ")")
         if depth == 0:
-            if _LOOP_BODY.fullmatch(code[i + 1:].strip()):
+            body = code[i + 1:].strip()
+            if _LOOP_BODY.fullmatch(body) or _side_work(body):
                 return code[at + 1:i].strip()
             return None
     return None
+
+
+def _side_work(body):
+    return (body.startswith("{") and _close(body, 0) == len(body) - 1
+            and not re.search(r"\b(break|return|goto)\b|->\s*cancel\s*\(|\bchassis\s*->\s*set\s*\(", body)
+            and not moves_robot(body))
 
 
 def _top_split(cond, op):
@@ -619,6 +675,13 @@ class _Flow:
         if m:
             self.nums[m.group(1)] = float(m.group(2).replace(" ", ""))
             return []
+        m = _CHOICE.fullmatch(code)
+        if m:
+            yes = _compare(m.group(2))
+            pick = m.group(3) if yes else m.group(4)
+            self.nums[m.group(1)] = float(pick.replace(" ", ""))
+            return [] if yes is not None else [
+                _time_step(0.0, f"assumed {m.group(1)} = {pick} (the value after the ':')")]
         if self.nums and _MOTION.search(code):
             fixed = self._with_nums(code)
             if fixed != code:
@@ -686,7 +749,7 @@ class _Flow:
                 return [step]
         name = call_name(code)
         if name is not None and name in _functions():
-            return _expand(name, self.stack, self.flags)
+            return _expand(name, self.stack, self.flags, _call_args(code))
         if re.match(r"(if|for|while|switch|do|else)\b", code) and re.search(r"\bchassis->", code):
             return None
         if _MOTION.search(code):
@@ -703,13 +766,14 @@ def _statements_steps(statements, stack, flags=None):
     return flow.out
 
 
-def _expand(name, stack=(), flags=None):
+def _expand(name, stack=(), flags=None, args=()):
     if name in stack or len(stack) > 8:
         return None
     found = _functions().get(name)
     if found is None:
         return None
     ret, params, body, _ = found
+    body = _bind_params(name, params, body, args)
     bare = re.sub(r"//[^\n]*|/\*.*?\*/", "", body, flags=re.S)
     if not _MOTION.search(bare) and re.search(r"\b(setPose|reset_pose)\s*\(", bare):
         return [_time_step(0.0, f"pose re-seed ({name}()): the pose may jump here, not drawn")]
@@ -742,7 +806,7 @@ def _block_steps(text):
 def _steps_for(text):
     try:
         name = call_name(text)
-        return _expand(name) if name else _block_steps(text)
+        return _expand(name, args=_call_args(text)) if name else _block_steps(text)
     except Exception:
         return None
 

@@ -6,6 +6,7 @@
 #include "Commands/Localization/AxisUncertainty.h"
 #include "Units.h"
 #include <string>
+#include <concepts>
 
 // THIS COMMAND'S PURPOSE:
 
@@ -49,6 +50,7 @@ class WallLocalization : public Command {
         double travel = 0;
         double hitAlong = 0;
         double raw = -1;
+        double bias = 0;
         bool accepted = false;
         const char* reject = "";
         float globalTheta = 0;
@@ -75,15 +77,21 @@ class WallLocalization : public Command {
           yUncertainty(base_gate, drift_fraction, max_gate),
           baseGate(base_gate), driftFraction(drift_fraction), maxGate(max_gate) {}
     static constexpr float kDefaultBiasRate = 0.14f;
+    float xBiasRate = kDefaultBiasRate;
+    float yBiasRate = kDefaultBiasRate;
+    double yMinGate = 0;
     WallSensor::Side get_side_facing_front(float globalTheta); //finds which side robot is currently facing
     double get_dist_from_wall(WallSensor::Side side, float globalTheta, double* rawOut = nullptr); //finds distance to wall accounting for offsets of distance sensor from absolute center. rawOut gets the sensor's own reading
     WallSensor* find_sensor(WallSensor::Side side); //returns sensor of that side(we will only ever use a max of one sensor per side)
     /**
      * @brief resets robot if safe using appropiate distance sensors
-     * @param bias_rate scale from 0-1 which influences how much wall sensor's calculations change pose
+     * @param x_bias_rate scale from 0-1 which influences how much wall sensor's calculations change x
+     * @param y_bias_rate same thing but for y
      * @param override_checks Set this to true if you want to disable checking(you are confident it will reset correctly)
      */
-    void reset_pose(float bias_rate=kDefaultBiasRate,bool override_checks=false);
+    void reset_pose(float x_bias_rate, float y_bias_rate, bool override_checks=false);
+    void reset_pose();
+    void reset_pose(float, std::same_as<bool> auto) = delete;
     //max_error_in > 0: each axis whose seed lands further than that from (nominal_x, nominal_y) uses the nominal value instead.
     //returns false (pose untouched) only if neither axis could be seeded
     bool set_initial_pose(float headingDeg, Quadrant quadrant, float max_error_in=0, float nominal_x=0, float nominal_y=0);
